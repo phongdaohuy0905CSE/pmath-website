@@ -1,0 +1,307 @@
+---
+import { getCollection } from 'astro:content';
+import type { SiteSettings } from '../../lib/content';
+
+interface Props {
+  settings: SiteSettings;
+}
+
+const { settings } = Astro.props;
+
+const videos = [
+  {
+    id: 'ApvuJRMnwYI',
+    title: 'Toán 12 nền tảng: Khảo sát và phác họa đồ thị hàm số bậc 3, phân thức',
+    tag: 'Toán 12 nền tảng',
+    duration: '1:58:57',
+    watchUrl: 'https://www.youtube.com/watch?v=ApvuJRMnwYI',
+    thumbUrl: 'https://i.ytimg.com/vi/ApvuJRMnwYI/hqdefault.jpg',
+  },
+  {
+    id: 'MN5AGGwXuos',
+    title: 'Vận dụng – Vận dụng cao: Các bài toán kinh tế ứng dụng đạo hàm (Phần 3)',
+    tag: 'Vận dụng – Vận dụng cao',
+    duration: '1:24:27',
+    watchUrl: 'https://www.youtube.com/watch?v=MN5AGGwXuos',
+    thumbUrl: 'https://i.ytimg.com/vi/MN5AGGwXuos/hqdefault.jpg',
+  },
+];
+
+const galleryItems = (await getCollection('gallery')).sort(
+  (a, b) => a.data.order - b.data.order
+);
+
+const GALLERY_CATEGORY_LABELS: Record<'lop-hoc' | 'tai-lieu' | 'bai-giang', string> = {
+  'bai-giang': 'Kho video bài giảng',
+  'tai-lieu': 'Ngân hàng tài liệu & Đề thi',
+  'lop-hoc': 'Hệ thống lớp học & Ôn tập',
+};
+---
+
+<section id="bai-giang-hinh-anh" class="container-page border-t border-line py-14 md:py-20">
+  <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div class="max-w-2xl">
+      <h2>Video bài giảng và hình ảnh tài liệu</h2>
+      <p class="mt-3 text-ink-soft">
+        Học sinh có thể xem thử trực tiếp cách giảng dạy, thao tác giải toán và kho đề chuẩn hóa
+        thực tế đang sử dụng trong các lớp của {settings.brandName}.
+      </p>
+    </div>
+
+    {
+      settings.youtubeUrl && (
+        <a
+          href={settings.youtubeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-ghost shrink-0"
+        >
+          Xem kênh YouTube
+        </a>
+      )
+    }
+  </div>
+
+  <div class="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+    {
+      videos.map((video) => (
+        <article class="flex flex-col justify-between border border-line bg-surface">
+          <div
+            class="relative aspect-video w-full overflow-hidden border-b border-line bg-canvas"
+            data-video-slot={video.id}
+          >
+            <img
+              src={video.thumbUrl}
+              alt={`Ảnh thu nhỏ bài giảng: ${video.title}`}
+              loading="lazy"
+              class="h-full w-full object-cover"
+            />
+            <button
+              type="button"
+              data-play-video={video.id}
+              data-video-title={video.title}
+              class="absolute inset-0 flex cursor-pointer items-center justify-center bg-scrim/60 transition-opacity duration-[180ms] ease-editorial hover:bg-scrim/40"
+              aria-label={`Phát bài giảng: ${video.title}`}
+            >
+              <span class="flex h-14 w-14 items-center justify-center rounded-full bg-cta text-on-cta">
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+                </svg>
+              </span>
+            </button>
+          </div>
+
+          <div class="flex flex-1 flex-col justify-between gap-4 p-5 sm:p-6">
+            <div>
+              <div class="flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-soft">
+                <span>{video.tag}</span>
+                <span>Thời lượng {video.duration}</span>
+              </div>
+              <h3 class="mt-2 text-xl">{video.title}</h3>
+            </div>
+
+            <div class="flex flex-wrap gap-3">
+              <a
+                href={video.watchUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-ghost"
+              >
+                Mở trên YouTube
+              </a>
+            </div>
+          </div>
+        </article>
+      ))
+    }
+  </div>
+
+  {
+    galleryItems.length > 0 && (
+      <div class="mt-14">
+        <div class="max-w-2xl">
+          <h3 class="text-2xl">Hình ảnh thực tế kho đề và lớp học</h3>
+          <p class="mt-2 text-sm text-ink-soft">
+            Nhấn vào từng ảnh để phóng to xem chi tiết danh sách bài giảng ghi hình và ngân hàng
+            đề kiểm tra các trường.
+          </p>
+        </div>
+
+        <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+          {galleryItems.map((item) => (
+            <figure class="flex flex-col border border-line bg-surface">
+              <button
+                type="button"
+                data-lightbox-src={item.data.image}
+                data-lightbox-title={item.data.title}
+                data-lightbox-caption={item.data.caption}
+                class="group block w-full cursor-pointer overflow-hidden border-b border-line bg-canvas text-left"
+                aria-label={`Xem ảnh phóng to: ${item.data.title}`}
+              >
+                <img
+                  src={item.data.image}
+                  alt={item.data.title}
+                  loading="lazy"
+                  class="aspect-[16/10] w-full object-cover object-top transition-transform duration-[260ms] ease-editorial group-hover:scale-[1.015]"
+                />
+              </button>
+
+              <figcaption class="flex flex-1 flex-col justify-between gap-4 p-5 sm:p-6">
+                <div>
+                  <p class="text-sm text-ink-soft">
+                    {GALLERY_CATEGORY_LABELS[item.data.category]}
+                  </p>
+                  <h4 class="mt-2 font-serif text-xl font-medium text-ink">{item.data.title}</h4>
+                  <p class="mt-2 text-sm text-ink-soft">{item.data.caption}</p>
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    data-lightbox-src={item.data.image}
+                    data-lightbox-title={item.data.title}
+                    data-lightbox-caption={item.data.caption}
+                    class="btn btn-ghost"
+                  >
+                    Xem ảnh rõ nét
+                  </button>
+                </div>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  <div
+    id="gallery-lightbox"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lightbox-title"
+    hidden
+    class="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-3 sm:p-6"
+  >
+    <div class="flex max-h-[92dvh] w-full max-w-6xl flex-col border border-line bg-surface">
+      <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
+        <h3 id="lightbox-title" class="min-w-0 flex-1 truncate text-lg text-ink sm:text-xl"></h3>
+        <button
+          id="lightbox-close"
+          type="button"
+          class="btn-icon"
+          aria-label="Đóng khung xem ảnh"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex flex-1 items-center justify-center overflow-auto bg-canvas p-2 sm:p-4">
+        <img
+          id="lightbox-img"
+          src=""
+          alt=""
+          class="max-h-[72dvh] w-auto max-w-full object-contain"
+        />
+      </div>
+
+      <p
+        id="lightbox-caption"
+        class="border-t border-line bg-surface px-4 py-3 text-sm text-ink-soft sm:px-6"
+      ></p>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('[data-play-video]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const videoId = btn.dataset.playVideo;
+      const title = btn.dataset.videoTitle || 'Video bài giảng PMATH EDUCATION';
+      if (!videoId) return;
+
+      const slot = document.querySelector(`[data-video-slot="${videoId}"]`);
+      if (!slot) return;
+
+      const iframe = document.createElement('iframe');
+      iframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`;
+      iframe.title = title;
+      iframe.allow =
+        'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+      iframe.allowFullscreen = true;
+      iframe.className = 'h-full w-full border-0';
+
+      slot.replaceChildren(iframe);
+    });
+  });
+
+  const lightbox = document.getElementById('gallery-lightbox');
+  const lightboxImg = document.getElementById('lightbox-img') as HTMLImageElement | null;
+  const lightboxTitle = document.getElementById('lightbox-title');
+  const lightboxCaption = document.getElementById('lightbox-caption');
+  const lightboxClose = document.getElementById('lightbox-close');
+  let returnFocusTarget: HTMLElement | null = null;
+  let previousOverflow = '';
+
+  const closeLightbox = () => {
+    if (!lightbox || lightbox.hidden) return;
+    lightbox.hidden = true;
+    document.body.style.overflow = previousOverflow;
+    if (lightboxImg) {
+      lightboxImg.src = '';
+      lightboxImg.alt = '';
+    }
+    returnFocusTarget?.focus();
+    returnFocusTarget = null;
+  };
+
+  document.querySelectorAll<HTMLButtonElement>('[data-lightbox-src]').forEach((trigger) => {
+    trigger.addEventListener('click', () => {
+      const src = trigger.dataset.lightboxSrc;
+      const title = trigger.dataset.lightboxTitle || '';
+      const caption = trigger.dataset.lightboxCaption || '';
+      if (!lightbox || !lightboxImg || !lightboxTitle || !lightboxCaption || !src) return;
+
+      returnFocusTarget = trigger;
+      previousOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+
+      lightboxImg.src = src;
+      lightboxImg.alt = title;
+      lightboxTitle.textContent = title;
+      lightboxCaption.textContent = caption;
+      lightbox.hidden = false;
+      lightboxClose?.focus();
+    });
+  });
+
+  lightboxClose?.addEventListener('click', closeLightbox);
+  lightbox?.addEventListener('click', (event) => {
+    if (event.target === lightbox) {
+      closeLightbox();
+    }
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && lightbox && !lightbox.hidden) {
+      event.preventDefault();
+      closeLightbox();
+    }
+  });
+</script>

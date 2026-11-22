@@ -1,0 +1,193 @@
+---
+import type { SiteSettings } from '../../lib/content';
+
+interface Props {
+  settings: SiteSettings;
+}
+
+const { settings } = Astro.props;
+
+const achievements = [
+  { label: 'Danh hiệu', value: 'Sinh viên giỏi toàn diện 3 năm' },
+  { label: 'Giải tích', value: '4.0 / 4.0' },
+  { label: 'Xác suất thống kê', value: '4.0 / 4.0' },
+  { label: 'Toán cao cấp', value: '4.0 / 4.0' },
+];
+
+const commitments = [
+  'Dạy từ cơ bản đến nâng cao',
+  'Kiểm tra, khảo sát và sửa bài hàng tuần',
+  'Gia sư 4 năm kinh nghiệm, tận tâm theo sát',
+  'Có video ghi lại buổi học để ôn tập',
+  'Tặng miễn phí tài liệu bản in khi học',
+  'Học phí thấp, hỗ trợ học sinh khó khăn',
+];
+
+const timeline = [
+  {
+    period: '2023 – 2024',
+    detail:
+      'Dạy kèm học sinh ôn thi tuyển sinh vào lớp 10 và trợ giảng các lớp Toán trực tuyến.',
+  },
+  {
+    period: '2024 – 2025',
+    detail:
+      'Phụ trách nhóm 1 kèm 3 ôn THPT Quốc gia (mục tiêu 7+), kèm 1-1 học sinh từ mất gốc lên 8.0 và nhóm 1 kèm 2 chuyên đề nâng cao Hàm số, Xác suất trong 2 tháng.',
+  },
+  {
+    period: '2025 – 2026',
+    detail:
+      'Trực tiếp đứng lớp quy mô vừa gồm 1 lớp 12 (13 học sinh) và 1 lớp 11 (9 học sinh).',
+  },
+  {
+    period: '2026 – nay',
+    detail:
+      'Đang giảng dạy 1 lớp 12 trực tuyến (4 học sinh), 4 lớp kèm 1-1 Toán 12 và 2 lớp kèm 1-1 Toán 11.',
+  },
+];
+---
+
+<section id="ve-gia-su" class="container-page border-t border-line py-14 md:py-20">
+  <div class="max-w-2xl">
+    <h2>Về gia sư tại {settings.brandName}</h2>
+    <p class="mt-3 text-ink-soft">
+      4 năm kinh nghiệm liên tục dạy kèm Toán từ lớp 10 đến ôn thi THPT Quốc gia, chú trọng hiểu
+      gốc và sửa bài chi tiết hàng tuần.
+    </p>
+  </div>
+
+  <div class="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <article class="border border-line bg-surface p-6 lg:col-span-7">
+      <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
+        {
+          settings.mainTutorPhoto ? (
+            <div class="h-28 w-24 shrink-0 overflow-hidden border border-line bg-canvas sm:h-32 sm:w-28">
+              <img
+                src={settings.mainTutorPhoto}
+                alt="Chân dung gia sư Đào Huy Phong"
+                class="h-full w-full object-cover object-top"
+                loading="lazy"
+              />
+            </div>
+          ) : (
+            <div class="flex h-24 w-32 shrink-0 items-center justify-center border border-line bg-logo-plate p-3 sm:h-28 sm:w-36 sm:p-3.5">
+              <img
+                src="/images/universities/hcmut.png"
+                alt="Logo Trường Đại học Bách khoa (ĐHQG-HCM)"
+                class="max-h-full max-w-full object-contain"
+                loading="lazy"
+              />
+            </div>
+          )
+        }
+
+        <div class="min-w-0 flex-1">
+          <p class="flex items-center gap-2 text-sm text-ink-soft">
+            <span class="inline-block h-2 w-2 shrink-0 rounded-full bg-status-open" aria-hidden="true"></span>
+            <span>Gia sư phụ trách chính</span>
+          </p>
+
+          <h3 class="mt-2 text-2xl">Đào Huy Phong</h3>
+          <p class="mt-2 text-sm text-ink-soft">
+            Sinh viên năm 3, ngành Khoa học Máy tính, Trường Đại học Bách khoa (ĐHQG-HCM).
+          </p>
+        </div>
+      </div>
+
+      <dl class="mt-6 grid grid-cols-2 gap-4 border-t border-line pt-5 text-sm sm:grid-cols-4">
+        {
+          achievements.map((item) => (
+            <div>
+              <dt class="text-ink-soft">{item.label}</dt>
+              <dd class="mt-1 font-medium text-ink">{item.value}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </article>
+
+    <article class="flex flex-col justify-between border border-line bg-surface p-6 lg:col-span-5">
+      <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
+        {
+          settings.coTutorPhoto ? (
+            <div class="h-28 w-24 shrink-0 overflow-hidden border border-line bg-canvas sm:h-32 sm:w-28">
+              <img
+                src={settings.coTutorPhoto}
+                alt="Chân dung gia sư Nguyễn Trung Nghĩa"
+                class="h-full w-full object-cover object-top"
+                loading="lazy"
+              />
+            </div>
+          ) : (
+            <div class="flex h-24 w-32 shrink-0 items-center justify-center border border-line bg-logo-plate p-3 sm:h-28 sm:w-36 sm:p-3.5">
+              <img
+                src="/images/universities/hcmue.png"
+                alt="Logo Trường Đại học Sư phạm TP. HCM"
+                class="max-h-full max-w-full object-contain"
+                loading="lazy"
+              />
+            </div>
+          )
+        }
+
+        <div class="min-w-0 flex-1">
+          <p class="flex items-center gap-2 text-sm text-ink-soft">
+            <span class="inline-block h-2 w-2 shrink-0 rounded-full bg-ink-soft" aria-hidden="true"></span>
+            <span>Gia sư hỗ trợ chuyên môn</span>
+          </p>
+
+          <h3 class="mt-2 text-2xl">Nguyễn Trung Nghĩa</h3>
+          <p class="mt-2 text-sm text-ink-soft">
+            Sinh viên năm 3, ngành Sư phạm Toán, Trường Đại học Sư phạm TP. HCM.
+          </p>
+        </div>
+      </div>
+
+      <p class="mt-6 border-t border-line pt-5 text-sm text-ink-soft">
+        Đồng hành biên soạn phiếu bài tập, chấm chữa bài kiểm tra hàng tuần và hỗ trợ giải đáp kiến
+        thức cho học sinh.
+      </p>
+    </article>
+  </div>
+
+  <div class="mt-12">
+    <h3 class="text-2xl">Cam kết trong suốt quá trình học</h3>
+    <ul class="mt-6 grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-2 lg:grid-cols-3">
+      {
+        commitments.map((item) => (
+          <li class="flex items-start gap-3 border-t border-line pt-4 text-sm text-ink">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="var(--accent-primary)"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="mt-0.5 shrink-0"
+              aria-hidden="true"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            <span>{item}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+
+  <div class="mt-12">
+    <h3 class="text-2xl">Kinh nghiệm giảng dạy 4 năm liên tục</h3>
+    <div class="mt-6 border-t border-line">
+      {
+        timeline.map((row) => (
+          <div class="grid grid-cols-1 gap-2 border-b border-line py-4 md:grid-cols-12 md:items-baseline md:gap-6">
+            <p class="text-sm font-medium text-ink md:col-span-3">{row.period}</p>
+            <p class="text-sm text-ink-soft md:col-span-9">{row.detail}</p>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>

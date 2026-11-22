@@ -1,0 +1,40 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import R2Uploader from '../../components/admin/R2Uploader';
+import { getSiteSettings } from '../../lib/content';
+
+export const prerender = false;
+
+const settings = await getSiteSettings();
+---
+
+<BaseLayout
+  title={`Tải PDF lên kho lưu trữ — ${settings.brandName}`}
+  description="Công cụ đẩy nhanh tài liệu PDF trực tiếp lên Cloudflare R2."
+  noindex={true}
+>
+  <header slot="header" class="border-b border-line bg-canvas">
+    <div class="container-page flex h-16 items-center justify-between gap-4">
+      <a href="/" class="font-serif text-xl font-medium tracking-tight text-ink no-underline">
+        {settings.brandName}
+      </a>
+      <nav aria-label="Điều hướng quản trị" class="flex items-center gap-3">
+        <a href="/keystatic" class="btn btn-ghost">Mở Keystatic</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="container-page py-12 md:py-16">
+    <div class="max-w-2xl">
+      <h1>Tải PDF lên Cloudflare R2</h1>
+      <p class="mt-4 text-ink-soft">
+        Tệp được đẩy trực tiếp từ trình duyệt lên kho R2 mà không đi qua bộ nhớ giới hạn của máy
+        chủ. Sau khi hoàn tất, sao chép liên kết công khai và dán sang trang quản trị Keystatic.
+      </p>
+
+      <div class="mt-8">
+        <R2Uploader client:load />
+      </div>
+    </div>
+  </section>
+</BaseLayout>

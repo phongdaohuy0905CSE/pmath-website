@@ -1,0 +1,117 @@
+---
+/**
+ * Nền họa tiết sóng toán học tham số (0 KB JS).
+ * Tự thích ứng nền tối (Dark Mode) và nền giấy sáng (Light Paper) qua CSS variables.
+ */
+const STEPS = 64;
+const X_START = -80;
+const X_END = 1680;
+
+const primaryWaves = Array.from({ length: 11 }, (_, idx) => {
+  const v = (2 * idx) / 10 - 1; // [-1, 1]
+  const pts: string[] = [];
+
+  for (let i = 0; i <= STEPS; i++) {
+    const u = i / STEPS;
+    const x = X_START + (X_END - X_START) * u;
+    const baseY =
+      365 -
+      115 * Math.sin(u * Math.PI * 1.15 - 0.35) +
+      42 * Math.cos(u * Math.PI * 2.1 + 0.4);
+    const spread = 12 + 92 * Math.pow(Math.sin(u * Math.PI * 0.92 + 0.15), 2);
+    const twist = 26 * Math.sin(u * Math.PI * 2.4 + v * 0.55);
+    const y = baseY + v * spread + twist * (1 - Math.abs(v) * 0.4);
+    pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+  }
+
+  const edgeWeight = 1 - Math.abs(v) * 0.38;
+  return {
+    d: pts.join(' '),
+    opacity: (0.42 + edgeWeight * 0.38).toFixed(2),
+    strokeWidth: (0.75 + (1 - Math.abs(v)) * 0.45).toFixed(2),
+  };
+});
+
+const accentWaves = Array.from({ length: 9 }, (_, idx) => {
+  const v = (2 * idx) / 8 - 1; // [-1, 1]
+  const pts: string[] = [];
+
+  for (let i = 0; i <= STEPS; i++) {
+    const u = i / STEPS;
+    const x = X_START + (X_END - X_START) * u;
+    const baseY =
+      590 +
+      90 * Math.cos(u * Math.PI * 1.25 + 0.3) -
+      38 * Math.sin(u * Math.PI * 2.2 - 0.5);
+    const spread = 18 + 76 * Math.pow(Math.cos(u * Math.PI * 0.85 - 0.25), 2);
+    const y = baseY + v * spread + 18 * Math.sin(u * Math.PI * 2.1 - v * 0.5);
+    pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+  }
+
+  const edgeWeight = 1 - Math.abs(v) * 0.4;
+  return {
+    d: pts.join(' '),
+    opacity: (0.36 + edgeWeight * 0.36).toFixed(2),
+    strokeWidth: (0.75 + (1 - Math.abs(v)) * 0.35).toFixed(2),
+  };
+});
+
+// Dải bóng mềm uốn theo sóng chính tạo chiều sâu nhẹ tương đồng ảnh mẫu
+const tintUpper: string[] = [];
+const tintLower: string[] = [];
+for (let i = 0; i <= STEPS; i++) {
+  const u = i / STEPS;
+  const x = X_START + (X_END - X_START) * u;
+  const ridgeY =
+    330 -
+    105 * Math.sin(u * Math.PI * 1.15 - 0.35) +
+    36 * Math.cos(u * Math.PI * 2.1 + 0.4);
+  const valleyY =
+    660 +
+    75 * Math.cos(u * Math.PI * 1.1 + 0.2);
+  tintUpper.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${ridgeY.toFixed(1)}`);
+  tintLower.unshift(`L${x.toFixed(1)},${valleyY.toFixed(1)}`);
+}
+const tintBandPath = `${tintUpper.join(' ')} ${tintLower.join(' ')} Z`;
+---
+
+<div class="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+  <svg
+    viewBox="0 0 1600 900"
+    preserveAspectRatio="xMidYMid slice"
+    class="h-full w-full select-none"
+    fill="none"
+  >
+    <path d={tintBandPath} fill="var(--bg-wave-tint)" />
+
+    <circle
+      cx="1180"
+      cy="120"
+      r="370"
+      fill="var(--bg-wave-disc)"
+      stroke="var(--bg-wave-primary)"
+      stroke-width="0.9"
+      opacity="0.55"
+    />
+
+    {primaryWaves.map((wave) => (
+      <path
+        d={wave.d}
+        stroke="var(--bg-wave-primary)"
+        stroke-width={wave.strokeWidth}
+        opacity={wave.opacity}
+        stroke-linecap="round"
+      />
+    ))}
+
+    {accentWaves.map((wave) => (
+      <path
+        d={wave.d}
+        stroke="var(--bg-wave-accent)"
+        stroke-width={wave.strokeWidth}
+        opacity={wave.opacity}
+        stroke-linecap="round"
+      />
+    ))}
+  </svg>
+</div>

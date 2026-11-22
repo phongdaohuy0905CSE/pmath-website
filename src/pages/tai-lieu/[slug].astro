@@ -1,0 +1,258 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { getCollection, type CollectionEntry } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Header from '../../components/layout/Header.astro';
+import Footer from '../../components/layout/Footer.astro';
+import EbookDemoViewer from '../../components/library/EbookDemoViewer';
+import { getSiteSettings } from '../../lib/content';
+import {
+  ACCESS_LABELS,
+  CATEGORY_LABELS,
+  formatVietnameseDate,
+  GRADE_LABELS,
+} from '../../lib/taxonomy';
+
+export const getStaticPaths: GetStaticPaths = async () => {
+  const docs = await getCollection('documents');
+  return docs.map((doc) => ({
+    params: { slug: doc.slug },
+    props: { doc },
+  }));
+};
+
+interface Props {
+  doc: CollectionEntry<'documents'>;
+}
+
+const { doc } = Astro.props;
+const { Content } = await doc.render();
+const settings = await getSiteSettings();
+
+const allDocs = await getCollection('documents');
+const docTagSet = new Set(doc.data.tags.map((t) => t.toLowerCase()));
+
+const relatedDocs = allDocs
+  .filter((other) => other.slug !== doc.slug)
+  .map((other) => {
+    let score = 0;
+    if (other.data.grade === doc.data.grade) score += 3;
+    if (other.data.category === doc.data.category) score += 1;
+    for (const t of other.data.tags) {
+      if (docTagSet.has(t.toLowerCase())) score += 2;
+    }
+    return { other, score };
+  })
+  .sort(
+    (a, b) =>
+      b.score - a.score ||
+      b.other.data.publishedAt.getTime() - a.other.data.publishedAt.getTime()
+  )
+  .slice(0, 3)
+  .map((item) => item.other);
+
+const hasDemo = doc.data.demoPages.length > 0;
+const isInternal = doc.data.access === 'students-only' || !doc.data.fileUrl;
+const embedUrl = !isInternal ? doc.data.previewUrl || doc.data.fileUrl : undefined;
+---
+
+<BaseLayout
+  title={`${doc.data.title} — ${settings.brandName}`}
+  description={doc.data.description}
+>
+  <Header slot="header" brandName={settings.brandName} />
+
+  <article class="container-page py-10 md:py-16">
+    <a
+      href="/tai-lieu"
+      class="inline-flex min-h-[44px] items-center text-sm text-ink-soft no-underline hover:text-ink hover:underline"
+    >
+      Quay lại kho tài liệu
+    </a>
+
+    <header class="mt-6 border-b border-line pb-8">
+      <h1 class="max-w-4xl">{doc.data.title}</h1>
+      <p class="mt-4 text-ink-soft">{doc.data.description}</p>
+
+      <dl class="mt-6 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+        <div>
+          <dt class="text-ink-soft">Khối lớp</dt>
+          <dd class="mt-0.5 font-medium text-ink">{GRADE_LABELS[doc.data.grade]}</dd>
+        </div>
+        <div>
+          <dt class="text-ink-soft">Phân loại</dt>
+          <dd class="mt-0.5 font-medium text-ink">{CATEGORY_LABELS[doc.data.category]}</dd>
+        </div>
+        <div>
+          <dt class="text-ink-soft">Số trang</dt>
+          <dd class="mt-0.5 font-medium text-ink">{doc.data.pages} trang</dd>
+        </div>
+        <div>
+          <dt class="text-ink-soft">Dung lượng</dt>
+          <dd class="mt-0.5 font-medium text-ink">{doc.data.fileSize}</dd>
+        </div>
+        <div>
+          <dt class="text-ink-soft">Ngày cập nhật</dt>
+          <dd class="mt-0.5 font-medium text-ink">
+            {formatVietnameseDate(doc.data.publishedAt)}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-ink-soft">Quyền truy cập</dt>
+          <dd class="mt-0.5 font-medium text-ink">
+            {isInternal ? 'Lưu hành nội bộ' : ACCESS_LABELS[doc.data.access]}
+          </dd>
+        </div>
+      </dl>
+
+      {
+        doc.data.tags.length > 0 && (
+          <div class="mt-6 flex flex-wrap gap-2">
+            {doc.data.tags.map((tagItem) => (
+              <a
+                href={`/tai-lieu?tag=${encodeURIComponent(tagItem)}`}
+                class="inline-flex min-h-[44px] items-center rounded-control border border-line bg-surface px-3 text-sm text-ink-soft no-underline hover:border-line-strong hover:text-ink"
+              >
+                {tagItem}
+              </a>
+            ))}
+          </div>
+        )
+      }
+
+      <div class="mt-6 flex flex-wrap gap-3">
+        {
+          !isInternal && doc.data.fileUrl ? (
+            <>
+              <a
+                href={doc.data.fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary"
+              >
+                Tải về bản PDF
+              </a>
+              <a
+                href={embedUrl || doc.data.fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-ghost"
+              >
+                Mở ở tab mới
+              </a>
+            </>
+          ) : (
+            <>
+              {hasDemo && (
+                <a href="#xem-truoc" class="btn btn-primary">
+                  Đọc thử {doc.data.demoPages.length} trang
+                </a>
+              )}
+              <a
+                href={settings.zaloUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class={hasDemo ? 'btn btn-ghost' : 'btn btn-primary'}
+              >
+                Nhắn Zalo nhận bản đầy đủ
+              </a>
+            </>
+          )
+        }
+      </div>
+    </header>
+
+    <section id="xem-truoc" class="py-8">
+      {
+        hasDemo ? (
+          <>
+            <h2 class="text-2xl">Đọc thử {doc.data.demoPages.length} trang đầu</h2>
+            <div class="mt-4">
+              <EbookDemoViewer
+                client:load
+                title={doc.data.title}
+                pages={doc.data.demoPages}
+                totalBookPages={168}
+                zaloUrl={settings.zaloUrl}
+              />
+            </div>
+          </>
+        ) : !isInternal && embedUrl ? (
+          <>
+            <h2 class="text-2xl">Xem trước tài liệu</h2>
+            <div class="mt-4 border border-line bg-surface">
+              <iframe
+                src={embedUrl}
+                title={`Xem trước ${doc.data.title}`}
+                class="h-[70dvh] min-h-[420px] w-full border-0 bg-canvas"
+                loading="lazy"
+              />
+            </div>
+            <p class="mt-3 text-sm text-ink-soft">
+              Nếu thiết bị di động không tự hiển thị khung PDF phía trên, bạn có thể nhấn Tải về
+              bản PDF hoặc Mở ở tab mới để xem đầy đủ.
+            </p>
+          </>
+        ) : (
+          <div class="border border-line bg-surface p-6">
+            <h2 class="text-2xl">Tài liệu lưu hành nội bộ</h2>
+            <p class="mt-3 text-ink-soft">
+              Tài liệu này dành riêng cho học sinh đang theo học tại {settings.brandName} và không
+              mở tải công khai trên trang web.
+            </p>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <a
+                href={settings.zaloUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-primary"
+              >
+                Nhắn Zalo nhận tài liệu khi đăng ký học
+              </a>
+            </div>
+          </div>
+        )
+      }
+    </section>
+
+    <section class="border-t border-line py-8">
+      <div class="prose-body">
+        <Content />
+      </div>
+    </section>
+
+    {
+      relatedDocs.length > 0 && (
+        <section class="border-t border-line pt-10">
+          <h2>Tài liệu liên quan</h2>
+          <div class="mt-6 border-t border-line">
+            {relatedDocs.map((item) => (
+              <article class="flex flex-col justify-between gap-4 border-b border-line px-2 py-5 hover:bg-surface-hover sm:flex-row sm:items-center sm:px-4">
+                <div class="min-w-0 flex-1">
+                  <h3 class="text-xl">
+                    <a href={`/tai-lieu/${item.slug}`} class="no-underline hover:underline">
+                      {item.data.title}
+                    </a>
+                  </h3>
+                  <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-soft">
+                    <span>{GRADE_LABELS[item.data.grade]}</span>
+                    <span>{CATEGORY_LABELS[item.data.category]}</span>
+                    <span>{item.data.pages} trang</span>
+                    <span>{item.data.fileSize}</span>
+                  </div>
+                </div>
+                <div class="flex shrink-0 gap-3">
+                  <a href={`/tai-lieu/${item.slug}`} class="btn btn-ghost">
+                    Xem chi tiết
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )
+    }
+  </article>
+
+  <Footer slot="footer" />
+</BaseLayout>

@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /keystatic
+Disallow: /keystatic/
+Disallow: /admin/
+Disallow: /api/
+
+Sitemap: https://giasutoan.vn/sitemap-index.xml

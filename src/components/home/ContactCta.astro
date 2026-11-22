@@ -1,0 +1,103 @@
+---
+import type { SiteSettings } from '../../lib/content';
+
+interface Props {
+  settings: SiteSettings;
+}
+
+const { settings } = Astro.props;
+const telHref = `tel:${settings.phone.replace(/\s+/g, '')}`;
+---
+
+<section id="lien-he" class="container-page border-t border-line py-14 md:py-20">
+  <div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
+    <div class="lg:col-span-7">
+      <h2>Đăng ký học thử hoặc hỏi thêm về tài liệu</h2>
+      <p class="mt-4 text-ink-soft">
+        Nhắn trực tiếp khối lớp đang học, phần kiến thức còn vướng hoặc lịch rảnh trong tuần. Gia sư
+        Đào Huy Phong sẽ phản hồi trong ngày để gửi tài liệu phù hợp và sắp xếp buổi trao đổi đầu
+        tiên.
+      </p>
+
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a
+          href={settings.zaloUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-primary"
+        >
+          Nhắn Zalo ({settings.phone})
+        </a>
+        <a
+          href={settings.messengerUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-ghost"
+        >
+          Nhắn Messenger
+        </a>
+        {
+          settings.facebookUrl && (
+            <a
+              href={settings.facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-ghost"
+            >
+              Facebook cá nhân
+            </a>
+          )
+        }
+        {
+          settings.youtubeUrl && (
+            <a
+              href={settings.youtubeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn btn-ghost"
+            >
+              Kênh YouTube
+            </a>
+          )
+        }
+        <a href={`mailto:${settings.email}`} class="btn btn-ghost">
+          Gửi email
+        </a>
+      </div>
+    </div>
+
+    <aside class="border border-line bg-surface p-6 lg:col-span-5">
+      <h3 class="text-xl">Thông tin liên hệ và lịch học</h3>
+
+      <dl class="mt-5 space-y-3 border-t border-line pt-4 text-sm">
+        <div>
+          <dt class="text-ink-soft">Zalo và điện thoại trực tiếp</dt>
+          <dd class="mt-0.5 font-medium text-ink">
+            <a
+              href={telHref}
+              class="underline decoration-accent underline-offset-4"
+            >
+              {settings.phone}
+            </a>
+          </dd>
+        </div>
+        <div>
+          <dt class="text-ink-soft">Lớp Toán 12</dt>
+          <dd class="mt-0.5 text-ink">Tối Thứ 2, 4, 6 (19:30 – 21:00)</dd>
+        </div>
+        <div>
+          <dt class="text-ink-soft">Lớp Toán 11 (tối đa 10 học sinh)</dt>
+          <dd class="mt-0.5 text-ink">Tối Thứ 2, 6 (18:00 – 19:30)</dd>
+        </div>
+        <div>
+          <dt class="text-ink-soft">ĐGNL Toán và Tư duy Logic</dt>
+          <dd class="mt-0.5 text-ink">Tối Chủ Nhật (21:00 – 23:00)</dd>
+        </div>
+      </dl>
+
+      <p class="mt-5 border-t border-line pt-4 text-sm text-ink-soft">
+        {settings.tuitionNote}
+      </p>
+    </aside>
+  </div>
+</section>

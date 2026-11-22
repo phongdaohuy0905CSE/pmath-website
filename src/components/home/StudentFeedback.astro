@@ -1,0 +1,68 @@
+---
+import { getCollection } from 'astro:content';
+
+const feedbackItems = (await getCollection('feedback')).sort(
+  (a, b) => a.data.order - b.data.order
+);
+
+const ROLE_LABELS: Record<'phu-huynh' | 'hoc-sinh', string> = {
+  'phu-huynh': 'Phụ huynh học sinh',
+  'hoc-sinh': 'Học sinh theo học',
+};
+---
+
+{
+  feedbackItems.length > 0 && (
+    <section id="phan-hoi" class="container-page border-t border-line py-14 md:py-20">
+      <div class="max-w-2xl">
+        <h2>Phản hồi từ học sinh và phụ huynh</h2>
+        <p class="mt-3 text-ink-soft">
+          Một số tin nhắn thực tế từ phụ huynh và học sinh trong quá trình học kèm 1-1 và học theo
+          lớp. Nhấn vào từng ảnh để xem phóng to rõ nét.
+        </p>
+      </div>
+
+      <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {feedbackItems.map((item) => (
+          <figure class="flex flex-col border border-line bg-surface">
+            <button
+              type="button"
+              data-lightbox-src={item.data.image}
+              data-lightbox-title={item.data.title}
+              data-lightbox-caption={item.data.caption}
+              class="group flex h-72 w-full cursor-pointer items-center justify-center overflow-hidden border-b border-line bg-canvas p-3 text-left"
+              aria-label={`Xem ảnh phóng to: ${item.data.title}`}
+            >
+              <img
+                src={item.data.image}
+                alt={item.data.title}
+                loading="lazy"
+                class="max-h-full max-w-full object-contain transition-transform duration-[260ms] ease-editorial group-hover:scale-[1.015]"
+              />
+            </button>
+
+            <figcaption class="flex flex-1 flex-col justify-between gap-4 p-5">
+              <div>
+                <p class="text-sm text-ink-soft">{ROLE_LABELS[item.data.role]}</p>
+                <h3 class="mt-1.5 text-xl">{item.data.title}</h3>
+                <p class="mt-2 text-sm text-ink-soft">{item.data.caption}</p>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  data-lightbox-src={item.data.image}
+                  data-lightbox-title={item.data.title}
+                  data-lightbox-caption={item.data.caption}
+                  class="btn btn-ghost"
+                >
+                  Xem ảnh đầy đủ
+                </button>
+              </div>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  )
+}

@@ -1,0 +1,152 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { getCollection, type CollectionEntry } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Header from '../../components/layout/Header.astro';
+import Footer from '../../components/layout/Footer.astro';
+import { getSiteSettings } from '../../lib/content';
+import { COURSE_STATUS_LABELS, type CourseStatusValue } from '../../lib/taxonomy';
+
+export const getStaticPaths: GetStaticPaths = async () => {
+  const courses = await getCollection('courses');
+  return courses.map((course) => ({
+    params: { slug: course.slug },
+    props: { course },
+  }));
+};
+
+interface Props {
+  course: CollectionEntry<'courses'>;
+}
+
+const { course } = Astro.props;
+const { Content } = await course.render();
+const settings = await getSiteSettings();
+
+function statusDotClass(status: CourseStatusValue): string {
+  if (status === 'open') return 'bg-status-open';
+  if (status === 'upcoming') return 'bg-status-upcoming';
+  return 'bg-ink-soft';
+}
+---
+
+<BaseLayout
+  title={`${course.data.title} — ${settings.brandName}`}
+  description={course.data.summary}
+>
+  <Header slot="header" brandName={settings.brandName} />
+
+  <article class="container-page py-10 md:py-16">
+    <a
+      href="/#khoa-hoc"
+      class="inline-flex min-h-[44px] items-center text-sm text-ink-soft no-underline hover:text-ink hover:underline"
+    >
+      Quay lại danh sách khóa học
+    </a>
+
+    <div class="mt-6 grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
+      <div class="lg:col-span-8">
+        <p class="flex items-center gap-2 text-sm text-ink-soft">
+          <span
+            class:list={[
+              'inline-block h-2 w-2 shrink-0 rounded-full',
+              statusDotClass(course.data.status),
+            ]}
+            aria-hidden="true"
+          ></span>
+          <span>{COURSE_STATUS_LABELS[course.data.status]}</span>
+        </p>
+
+        <h1 class="mt-4">{course.data.title}</h1>
+        <p class="mt-5 text-ink-soft">{course.data.summary}</p>
+
+        {
+          course.data.highlights.length > 0 && (
+            <section class="mt-8 border-t border-line pt-6">
+              <h2 class="text-2xl">Giá trị học viên nhận được</h2>
+              <ul class="mt-4 list-disc space-y-2 pl-5 text-ink">
+                {course.data.highlights.map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            </section>
+          )
+        }
+
+        <div class="prose-body mt-10 border-t border-line pt-8">
+          <Content />
+        </div>
+      </div>
+
+      <aside class="border border-line bg-surface p-6 lg:sticky lg:top-8 lg:col-span-4">
+        <h2 class="text-2xl">Thông tin lớp học</h2>
+
+        <dl class="mt-5 space-y-4 border-t border-line pt-5 text-sm">
+          <div>
+            <dt class="text-ink-soft">Trạng thái</dt>
+            <dd class="mt-1 flex items-center gap-2 font-medium text-ink">
+              <span
+                class:list={[
+                  'inline-block h-2 w-2 shrink-0 rounded-full',
+                  statusDotClass(course.data.status),
+                ]}
+                aria-hidden="true"
+              ></span>
+              <span>{COURSE_STATUS_LABELS[course.data.status]}</span>
+            </dd>
+          </div>
+          <div>
+            <dt class="text-ink-soft">Đối tượng</dt>
+            <dd class="mt-1 text-ink">{course.data.targetAudience}</dd>
+          </div>
+          <div>
+            <dt class="text-ink-soft">Hình thức</dt>
+            <dd class="mt-1 text-ink">{course.data.format}</dd>
+          </div>
+          <div>
+            <dt class="text-ink-soft">Lịch học</dt>
+            <dd class="mt-1 text-ink">{course.data.schedule}</dd>
+          </div>
+          <div>
+            <dt class="text-ink-soft">Học phí theo lớp</dt>
+            <dd class="mt-1 font-medium text-ink">
+              {course.data.classTuition ?? settings.classTuition}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-ink-soft">Học phí kèm 1-1</dt>
+            <dd class="mt-1 font-medium text-ink">{settings.oneOnOneTuition}</dd>
+          </div>
+          <div>
+            <dt class="text-ink-soft">Chính sách hỗ trợ</dt>
+            <dd class="mt-1 text-ink-soft">{settings.tuitionNote}</dd>
+          </div>
+        </dl>
+
+        <div class="mt-6 flex flex-col gap-3 border-t border-line pt-6">
+          <a
+            href={settings.zaloUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-primary w-full"
+          >
+            Nhắn Zalo ({settings.phone})
+          </a>
+          <a
+            href={settings.messengerUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-ghost w-full"
+          >
+            Nhắn qua Messenger
+          </a>
+          <a href="/tai-lieu" class="btn btn-ghost w-full">
+            Xem tài liệu tham khảo
+          </a>
+        </div>
+      </aside>
+    </div>
+  </article>
+
+  <Footer slot="footer" />
+</BaseLayout>

@@ -1,0 +1,429 @@
+---
+import type { SiteSettings } from '../../lib/content';
+
+interface Props {
+  settings: SiteSettings;
+}
+
+const { settings } = Astro.props;
+
+// Lớp 1: Dải sóng mặt kẻ tham số 3D (12 sợi đường cong xoắn quang học)
+const waveStrands = Array.from({ length: 12 }, (_, idx) => {
+  const v = (2 * idx) / 11 - 1;
+  const pts: string[] = [];
+  for (let i = 0; i <= 48; i++) {
+    const s = i / 48;
+    const y = 24 + 472 * s;
+    const twist = Math.sin(s * Math.PI * 1.45 - 0.55) * (88 * v);
+    const drift = Math.cos(s * Math.PI * 0.9) * 32 + s * 44;
+    const ripple = 24 * Math.sin(s * Math.PI * 2 + v * 0.55);
+    const x = 424 + drift + twist + ripple;
+    pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  const absV = Math.abs(v);
+  let stroke = 'var(--border-strong)';
+  let opacity = 0.28;
+  let strokeWidth = 0.75;
+  if (absV < 0.24) {
+    stroke = 'var(--accent-primary)';
+    opacity = 0.52;
+    strokeWidth = 1.05;
+  } else if (absV < 0.58) {
+    stroke = 'var(--text-secondary)';
+    opacity = 0.34;
+    strokeWidth = 0.85;
+  }
+  return { d: pts.join(' '), stroke, opacity, strokeWidth };
+});
+
+// Lớp 2: Phép chiếu 3D trục Oxyz, cầu tọa độ và khối bát diện đều
+const sphereCx = 232;
+const sphereCy = 286;
+const sphereR = 132;
+const cosY = Math.cos(-0.56);
+const sinY = Math.sin(-0.56);
+const cosX = Math.cos(0.42);
+const sinX = Math.sin(0.42);
+
+function proj3d(x: number, y: number, z: number): [number, number] {
+  const x1 = x * cosY + z * sinY;
+  const z1 = -x * sinY + z * cosY;
+  const y2 = y * cosX - z1 * sinX;
+  return [sphereCx + x1, sphereCy - y2];
+}
+
+function buildLoop(points3d: [number, number, number][]): string {
+  return (
+    points3d
+      .map(([x, y, z], i) => {
+        const [px, py] = proj3d(x, y, z);
+        return `${i === 0 ? 'M' : 'L'}${px.toFixed(1)} ${py.toFixed(1)}`;
+      })
+      .join(' ') + ' Z'
+  );
+}
+
+const steps = 48;
+const ringXY = buildLoop(
+  Array.from({ length: steps }, (_, i) => {
+    const a = (2 * Math.PI * i) / steps;
+    return [sphereR * Math.cos(a), sphereR * Math.sin(a), 0];
+  })
+);
+const ringXZ = buildLoop(
+  Array.from({ length: steps }, (_, i) => {
+    const a = (2 * Math.PI * i) / steps;
+    return [sphereR * Math.cos(a), 0, sphereR * Math.sin(a)];
+  })
+);
+const ringYZ = buildLoop(
+  Array.from({ length: steps }, (_, i) => {
+    const a = (2 * Math.PI * i) / steps;
+    return [0, sphereR * Math.cos(a), sphereR * Math.sin(a)];
+  })
+);
+
+const axisXStart = proj3d(-158, 0, 0);
+const axisXEnd = proj3d(164, 0, 0);
+const axisYStart = proj3d(0, -152, 0);
+const axisYEnd = proj3d(0, 158, 0);
+const axisZStart = proj3d(0, 0, -158);
+const axisZEnd = proj3d(0, 0, 166);
+const originPt = proj3d(0, 0, 0);
+
+// Khối bát diện đều nội tiếp (r = 72)
+const octR = 72;
+const octVerts: [number, number, number][] = [
+  [octR, 0, 0],
+  [-octR, 0, 0],
+  [0, octR, 0],
+  [0, -octR, 0],
+  [0, 0, octR],
+  [0, 0, -octR],
+];
+const octProj = octVerts.map(([x, y, z]) => proj3d(x, y, z));
+const octPairs: [number, number][] = [
+  [2, 0],
+  [2, 1],
+  [2, 4],
+  [2, 5],
+  [3, 0],
+  [3, 1],
+  [3, 4],
+  [3, 5],
+  [0, 4],
+  [4, 1],
+  [1, 5],
+  [5, 0],
+];
+
+// Lớp 3: Đường cong Giải tích bậc ba có bóng vùng tích phân
+const curveBaselineY = 304;
+const curveSamples: [number, number][] = [];
+for (let i = 0; i <= 56; i++) {
+  const s = i / 56;
+  const u = -2.05 + 4.1 * s;
+  const val = u * u * u - 3 * u;
+  const px = 48 + 528 * s;
+  const py = curveBaselineY - val * 26;
+  curveSamples.push([px, py]);
+}
+const heroCurvePath = curveSamples
+  .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`)
+  .join(' ');
+const areaSlice = curveSamples.slice(14, 42);
+const firstAreaX = areaSlice[0]?.[0].toFixed(1) ?? '180.0';
+const lastAreaX = areaSlice[areaSlice.length - 1]?.[0].toFixed(1) ?? '444.0';
+const heroIntegralPath = `${areaSlice
+  .map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`)
+  .join(' ')} L${lastAreaX} ${curveBaselineY} L${firstAreaX} ${curveBaselineY} Z`;
+
+// Điểm cực trị u = -1 (s = 1.05/4.1) và u = 1 (s = 3.05/4.1)
+const extMax = [48 + 528 * (1.05 / 4.1), curveBaselineY - 2 * 26];
+const extMin = [48 + 528 * (3.05 / 4.1), curveBaselineY + 2 * 26];
+
+const heroMetrics = [
+  { value: '4 năm', label: 'Kinh nghiệm dạy kèm' },
+  { value: '4.0 / 4.0', label: 'Giải tích & Toán cao cấp' },
+  { value: '150+ đề', label: 'Ngân hàng đề & Ebook' },
+];
+
+const admittedUniversities = [
+  {
+    name: 'ĐH Bách khoa TP. HCM',
+    src: '/images/universities/hcmut.png',
+    alt: 'Logo Trường Đại học Bách khoa TP. HCM',
+  },
+  {
+    name: 'ĐH Sư phạm TP. HCM',
+    src: '/images/universities/hcmue.png',
+    alt: 'Logo Trường Đại học Sư phạm TP. HCM',
+  },
+  {
+    name: 'ĐH Kinh tế TP. HCM',
+    src: '/images/universities/ueh.png',
+    alt: 'Logo Đại học Kinh tế TP. HCM',
+  },
+  {
+    name: 'ĐH Ngân hàng TP. HCM',
+    src: '/images/universities/hub.png',
+    alt: 'Logo Trường Đại học Ngân hàng TP. HCM',
+  },
+  {
+    name: 'ĐH Ngoại thương',
+    src: '/images/universities/ftu.png',
+    alt: 'Logo Trường Đại học Ngoại thương',
+  },
+  {
+    name: 'ĐH KHXH và Nhân văn',
+    src: '/images/universities/ussh.png',
+    alt: 'Logo Trường Đại học Khoa học Xã hội và Nhân văn TP. HCM',
+  },
+];
+---
+
+<section class="hero-art-backdrop relative overflow-hidden border-b border-line">
+  <div class="container-page relative z-10 py-10 md:py-14 lg:py-16">
+    <div class="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-10">
+      <div class="lg:col-span-6">
+        <p class="flex items-center gap-2.5 text-sm text-ink-soft">
+          <span
+            class:list={[
+              'inline-block h-2 w-2 shrink-0 rounded-full',
+              settings.acceptingStudents ? 'bg-status-open' : 'bg-ink-soft',
+            ]}
+            aria-hidden="true"
+          ></span>
+          <span>{settings.statusNote}</span>
+        </p>
+
+        <h1 class="mt-4">{settings.heroHeadline}</h1>
+
+        <p class="mt-5 text-ink-soft">{settings.heroSubheadline}</p>
+
+        <div class="mt-8 flex flex-wrap gap-3">
+          <a href="/tai-lieu" class="btn btn-primary">Xem kho tài liệu</a>
+          <a href="/#khoa-hoc" class="btn btn-ghost">Tìm hiểu khóa học</a>
+        </div>
+
+        <dl class="mt-9 grid grid-cols-3 gap-4 border-t border-line pt-6 sm:gap-6">
+          {
+            heroMetrics.map((metric) => (
+              <div>
+                <dt class="font-serif text-xl font-medium tracking-tight text-ink sm:text-2xl">
+                  {metric.value}
+                </dt>
+                <dd class="mt-1 text-xs leading-snug text-ink-soft sm:text-sm">{metric.label}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+
+      <div class="lg:col-span-6">
+        <svg
+          viewBox="0 0 640 520"
+          class="mx-auto h-auto w-full max-w-[600px]"
+          aria-hidden="true"
+          role="presentation"
+        >
+          <!-- Lớp 1: Mặt kẻ sóng tham số 3D -->
+          <g fill="none">
+            {
+              waveStrands.map((strand) => (
+                <path
+                  d={strand.d}
+                  stroke={strand.stroke}
+                  stroke-width={strand.strokeWidth}
+                  opacity={strand.opacity}
+                />
+              ))
+            }
+          </g>
+
+          <!-- Lớp 2: Cầu tọa độ Oxyz & khối bát diện đều 3D -->
+          <g fill="none">
+            <circle
+              cx={sphereCx}
+              cy={sphereCy}
+              r={sphereR}
+              stroke="var(--border-strong)"
+              stroke-width="1"
+              opacity="0.45"
+            />
+            <path d={ringXY} stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="3 4" opacity="0.65" />
+            <path d={ringXZ} stroke="var(--border-strong)" stroke-width="1" stroke-dasharray="3 4" opacity="0.55" />
+            <path d={ringYZ} stroke="var(--text-secondary)" stroke-width="1" opacity="0.5" />
+
+            <!-- Trục tọa độ không gian Oxyz -->
+            <line
+              x1={axisXStart[0].toFixed(1)}
+              y1={axisXStart[1].toFixed(1)}
+              x2={axisXEnd[0].toFixed(1)}
+              y2={axisXEnd[1].toFixed(1)}
+              stroke="var(--text-secondary)"
+              stroke-width="1.15"
+              opacity="0.7"
+            />
+            <line
+              x1={axisYStart[0].toFixed(1)}
+              y1={axisYStart[1].toFixed(1)}
+              x2={axisYEnd[0].toFixed(1)}
+              y2={axisYEnd[1].toFixed(1)}
+              stroke="var(--text-secondary)"
+              stroke-width="1.15"
+              opacity="0.7"
+            />
+            <line
+              x1={axisZStart[0].toFixed(1)}
+              y1={axisZStart[1].toFixed(1)}
+              x2={axisZEnd[0].toFixed(1)}
+              y2={axisZEnd[1].toFixed(1)}
+              stroke="var(--text-secondary)"
+              stroke-width="1.15"
+              opacity="0.7"
+            />
+
+            <!-- Khối bát diện đều nội tiếp -->
+            {
+              octPairs.map(([a, b]) => (
+                <line
+                  x1={octProj[a][0].toFixed(1)}
+                  y1={octProj[a][1].toFixed(1)}
+                  x2={octProj[b][0].toFixed(1)}
+                  y2={octProj[b][1].toFixed(1)}
+                  stroke="var(--text-primary)"
+                  stroke-width="1.15"
+                  opacity="0.72"
+                />
+              ))
+            }
+          </g>
+
+          <!-- Đỉnh khối bát diện & gốc tọa độ -->
+          <circle cx={originPt[0].toFixed(1)} cy={originPt[1].toFixed(1)} r="3.2" fill="var(--text-primary)" />
+          {
+            octProj.map(([vx, vy]) => (
+              <circle
+                cx={vx.toFixed(1)}
+                cy={vy.toFixed(1)}
+                r="3.2"
+                fill="var(--bg-canvas)"
+                stroke="var(--accent-primary)"
+                stroke-width="1.6"
+              />
+            ))
+          }
+
+          <!-- Lớp 3: Vùng tích phân và đường cong Giải tích -->
+          <path d={heroIntegralPath} fill="var(--accent-primary)" fill-opacity="0.09" />
+          <line
+            x1="48"
+            y1={curveBaselineY}
+            x2="584"
+            y2={curveBaselineY}
+            stroke="var(--border-strong)"
+            stroke-width="1"
+            stroke-dasharray="4 4"
+            opacity="0.55"
+          />
+          <path
+            d={heroCurvePath}
+            fill="none"
+            stroke="var(--accent-primary)"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="hero-curve"
+          />
+          <circle
+            cx={extMax[0].toFixed(1)}
+            cy={extMax[1].toFixed(1)}
+            r="4.5"
+            fill="var(--bg-canvas)"
+            stroke="var(--accent-primary)"
+            stroke-width="2"
+          />
+          <circle
+            cx={extMin[0].toFixed(1)}
+            cy={extMin[1].toFixed(1)}
+            r="4.5"
+            fill="var(--bg-canvas)"
+            stroke="var(--accent-primary)"
+            stroke-width="2"
+          />
+
+          <!-- Lớp 4: Ký hiệu toán học chuẩn mực -->
+          <g
+            fill="var(--text-secondary)"
+            font-family="Newsreader, Georgia, serif"
+            font-style="italic"
+            font-size="15"
+          >
+            <text x="64" y="92">x² + y² + z² = R²</text>
+            <text x="160" y="216">f'(x) = 0</text>
+            <text x="488" y="88" fill="var(--text-primary)">
+              ∫<tspan font-size="11" dy="4">a</tspan><tspan font-size="11" dy="-12" dx="-5">b</tspan><tspan dy="8" dx="2"> f(x) dx</tspan>
+            </text>
+            <text x="86" y="458">P(A | B)</text>
+            <text x="492" y="452">Σ C<tspan font-size="11" dy="4">n</tspan><tspan font-size="11" dy="-10" dx="-5">k</tspan></text>
+
+            <text x={(axisXEnd[0] + 6).toFixed(1)} y={(axisXEnd[1] + 4).toFixed(1)} font-size="13">x</text>
+            <text x={(axisYEnd[0] - 4).toFixed(1)} y={(axisYEnd[1] - 8).toFixed(1)} font-size="13">y</text>
+            <text x={(axisZEnd[0] - 12).toFixed(1)} y={(axisZEnd[1] + 6).toFixed(1)} font-size="13">z</text>
+            <text x={(originPt[0] - 15).toFixed(1)} y={(originPt[1] + 15).toFixed(1)} font-size="13">O</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="relative z-10 border-t border-line bg-surface/80">
+    <div class="container-page py-7">
+      <p class="text-sm text-ink-soft">Học sinh từng theo học đã trúng tuyển</p>
+      <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {
+          admittedUniversities.map((uni) => (
+            <figure class="flex flex-col items-center justify-between gap-2.5 border border-line bg-canvas/70 px-3 py-4">
+              <div class="flex h-14 w-full items-center justify-center">
+                <img
+                  src={uni.src}
+                  alt={uni.alt}
+                  class="uni-logo max-h-full max-w-full object-contain"
+                  loading="lazy"
+                />
+              </div>
+              <figcaption class="text-center text-xs leading-snug text-ink-soft">
+                {uni.name}
+              </figcaption>
+            </figure>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero-curve {
+    stroke-dasharray: 900;
+    stroke-dashoffset: 900;
+    opacity: 0;
+    animation: heroDrawCurve 900ms var(--ease) 100ms forwards;
+  }
+
+  @keyframes heroDrawCurve {
+    to {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-curve {
+      stroke-dashoffset: 0;
+      opacity: 1;
+      animation: none;
+    }
+  }
+</style>

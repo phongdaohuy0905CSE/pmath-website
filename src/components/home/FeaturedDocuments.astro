@@ -1,0 +1,75 @@
+---
+import { getCollection } from 'astro:content';
+import { CATEGORY_LABELS, GRADE_LABELS } from '../../lib/taxonomy';
+
+const allDocs = await getCollection('documents');
+const sortedDocs = [...allDocs].sort(
+  (a, b) => b.data.publishedAt.getTime() - a.data.publishedAt.getTime()
+);
+const featuredDocs = sortedDocs.filter((doc) => doc.data.featured);
+const displayDocs = (featuredDocs.length > 0 ? featuredDocs : sortedDocs).slice(0, 6);
+---
+
+<section class="container-page border-t border-line py-14 md:py-20">
+  <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div class="max-w-2xl">
+      <h2>Kho tài liệu chọn lọc</h2>
+      <p class="mt-3 text-ink-soft">
+        Các bản tóm tắt lý thuyết, phiếu bài tập và đề luyện gần đây. Nhấn xem trước để đọc nhanh
+        hoặc tải thẳng tệp PDF.
+      </p>
+    </div>
+
+    <a href="/tai-lieu" class="btn btn-ghost shrink-0">Xem toàn bộ kho tài liệu</a>
+  </div>
+
+  <div class="mt-8 border-t border-line">
+    {
+      displayDocs.map((doc) => {
+        const isInternal = doc.data.access === 'students-only' || !doc.data.fileUrl;
+        const hasDemo = doc.data.demoPages.length > 0;
+        return (
+          <article class="flex flex-col justify-between gap-4 border-b border-line px-2 py-5 hover:bg-surface-hover md:flex-row md:items-center md:px-4">
+            <div class="min-w-0 flex-1">
+              <h3 class="text-xl">
+                <a href={`/tai-lieu/${doc.slug}`} class="no-underline hover:underline">
+                  {doc.data.title}
+                </a>
+              </h3>
+
+              <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-soft">
+                <span>{GRADE_LABELS[doc.data.grade]}</span>
+                <span>{CATEGORY_LABELS[doc.data.category]}</span>
+                <span>{doc.data.pages} trang</span>
+                <span>{doc.data.fileSize}</span>
+                {isInternal && <span class="font-medium text-ink">Tài liệu nội bộ</span>}
+              </div>
+            </div>
+
+            <div class="flex shrink-0 flex-wrap gap-3">
+              <a href={`/tai-lieu/${doc.slug}`} class="btn btn-ghost">
+                Xem chi tiết
+              </a>
+              {!isInternal && doc.data.fileUrl ? (
+                <a
+                  href={doc.data.fileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-primary"
+                >
+                  Tải về
+                </a>
+              ) : (
+                hasDemo && (
+                  <a href={`/tai-lieu/${doc.slug}#xem-truoc`} class="btn btn-primary">
+                    Đọc thử {doc.data.demoPages.length} trang
+                  </a>
+                )
+              )}
+            </div>
+          </article>
+        );
+      })
+    }
+  </div>
+</section>

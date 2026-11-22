@@ -1,0 +1,65 @@
+---
+import { getSiteSettings } from '../../lib/content';
+
+const settings = await getSiteSettings();
+---
+
+<footer class="relative z-10 border-t border-line bg-canvas/90">
+  <div class="container-page flex flex-col gap-3 py-6 text-sm text-ink-soft md:flex-row md:items-center md:justify-between">
+    <p class="text-sm text-ink-soft">
+      {settings.brandName}, gia sư Đào Huy Phong &amp; Nguyễn Trung Nghĩa
+    </p>
+
+    <nav aria-label="Liên kết chân trang" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+      <a href="/tai-lieu" class="inline-flex min-h-[44px] items-center no-underline hover:text-ink">
+        Kho tài liệu
+      </a>
+      <a
+        href={settings.zaloUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex min-h-[44px] items-center no-underline hover:text-ink"
+      >
+        Zalo
+      </a>
+      <a
+        href={settings.messengerUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex min-h-[44px] items-center no-underline hover:text-ink"
+      >
+        Messenger
+      </a>
+      {
+        settings.facebookUrl && (
+          <a
+            href={settings.facebookUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[44px] items-center no-underline hover:text-ink"
+          >
+            Facebook
+          </a>
+        )
+      }
+      {
+        settings.youtubeUrl && (
+          <a
+            href={settings.youtubeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[44px] items-center no-underline hover:text-ink"
+          >
+            YouTube
+          </a>
+        )
+      }
+      <a
+        href={`mailto:${settings.email}`}
+        class="inline-flex min-h-[44px] items-center no-underline hover:text-ink"
+      >
+        {settings.email}
+      </a>
+    </nav>
+  </div>
+</footer>

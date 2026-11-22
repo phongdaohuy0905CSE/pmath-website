@@ -1,0 +1,56 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Header from '../../components/layout/Header.astro';
+import Footer from '../../components/layout/Footer.astro';
+import DocumentVault from '../../components/library/DocumentVault';
+import type { SerializedDocument } from '../../components/library/types';
+import { getSiteSettings } from '../../lib/content';
+import { formatVietnameseDate } from '../../lib/taxonomy';
+
+const settings = await getSiteSettings();
+const allDocs = await getCollection('documents');
+
+const serializedDocs: SerializedDocument[] = [...allDocs]
+  .sort((a, b) => b.data.publishedAt.getTime() - a.data.publishedAt.getTime())
+  .map((doc) => ({
+    slug: doc.slug,
+    title: doc.data.title,
+    description: doc.data.description,
+    grade: doc.data.grade,
+    category: doc.data.category,
+    tags: doc.data.tags,
+    fileUrl: doc.data.fileUrl,
+    previewUrl: doc.data.previewUrl,
+    demoPages: doc.data.demoPages,
+    fileSize: doc.data.fileSize,
+    pages: doc.data.pages,
+    publishedAt: doc.data.publishedAt.toISOString(),
+    publishedLabel: formatVietnameseDate(doc.data.publishedAt),
+    featured: doc.data.featured,
+    access: doc.data.access,
+  }));
+---
+
+<BaseLayout
+  title={`Kho tài liệu Toán — ${settings.brandName}`}
+  description="Tìm kiếm không dấu, lọc theo khối lớp và phân loại để xem nhanh hoặc tải miễn phí tài liệu học Toán."
+>
+  <Header slot="header" brandName={settings.brandName} />
+
+  <section class="container-page py-10 md:py-16">
+    <div class="max-w-2xl">
+      <h1>Kho tài liệu tự ôn</h1>
+      <p class="mt-4 text-ink-soft">
+        Tổng hợp tóm tắt lý thuyết, phiếu bài tập và đề luyện thi theo từng khối lớp. Bạn có thể
+        lọc theo nhu cầu, xem trước trực tiếp hoặc tải về bản PDF đầy đủ.
+      </p>
+    </div>
+
+    <div class="mt-8">
+      <DocumentVault client:load documents={serializedDocs} />
+    </div>
+  </section>
+
+  <Footer slot="footer" />
+</BaseLayout>
