@@ -4,14 +4,10 @@ services:
     runtime: docker
     rootDir: omr-service
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: OMR_DB_PATH
-        value: /data/pmath_omr.db
+        value: /tmp/pmath_omr.db
       - key: ADMIN_UPLOAD_SECRET
         sync: false
-    disk:
-      name: pmath-omr-data
-      mountPath: /data
-      sizeGB: 1
