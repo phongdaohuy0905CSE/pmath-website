@@ -1,0 +1,45 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import GradingAdmin from '../../components/admin/GradingAdmin';
+import { getSiteSettings } from '../../lib/content';
+
+export const prerender = false;
+
+const settings = await getSiteSettings();
+---
+
+<BaseLayout
+  title={`Quản trị chấm bài & Học sinh — ${settings.brandName}`}
+  description="Quản lý danh sách mã học sinh, nạp đáp án đề thi, theo dõi bảng điểm và hậu kiểm bài nộp OMR."
+  noindex={true}
+>
+  <header slot="header" class="border-b border-line bg-canvas">
+    <div class="container-page flex h-16 items-center justify-between gap-4">
+      <a href="/" class="font-serif text-xl font-medium tracking-tight text-ink no-underline">
+        {settings.brandName}
+      </a>
+      <nav aria-label="Điều hướng quản trị" class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <a href="/cham-bai" class="btn btn-ghost">Trang HS chấm bài</a>
+        <a href="/admin/upload" class="btn btn-ghost">Tải PDF R2</a>
+        <a href="/keystatic" class="btn btn-ghost">Keystatic</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="container-page py-10 md:py-14">
+    <div class="max-w-3xl">
+      <p class="text-xs font-medium uppercase tracking-[0.14em] text-accent">
+        Operator Console · PMATH OMR
+      </p>
+      <h1 class="mt-2 !text-3xl sm:!text-4xl">Quản trị chấm bài &amp; Theo dõi học sinh</h1>
+      <p class="mt-3 text-ink-soft">
+        Quản lý mã học sinh (<code class="text-ink">2611xx</code>), nạp nhanh đáp án đề thi,
+        theo dõi lịch sử điểm theo từng em và tải Phiếu trả lời v2 chuẩn BGD&amp;ĐT.
+      </p>
+    </div>
+
+    <div class="mt-8">
+      <GradingAdmin client:load />
+    </div>
+  </section>
+</BaseLayout>

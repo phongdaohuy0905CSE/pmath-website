@@ -1,0 +1,37 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Header from '../../components/layout/Header.astro';
+import Footer from '../../components/layout/Footer.astro';
+import StudentGrader from '../../components/grading/StudentGrader';
+import { getSiteSettings } from '../../lib/content';
+
+export const prerender = false;
+
+const settings = await getSiteSettings();
+---
+
+<BaseLayout
+  title={`Chấm bài thi tự động — ${settings.brandName}`}
+  description="Chụp ảnh phiếu trả lời trắc nghiệm chuẩn BGD&ĐT để chấm điểm ngay lập tức và lưu lịch sử học tập tại PMATH EDUCATION."
+>
+  <Header slot="header" />
+
+  <section class="container-page py-10 md:py-14">
+    <div class="max-w-3xl">
+      <p class="text-xs font-medium uppercase tracking-[0.14em] text-accent">
+        Hệ thống chấm phiếu OMR · Chuẩn BGD v2
+      </p>
+      <h1 class="mt-2 !text-3xl sm:!text-4xl md:!text-5xl">Chấm bài qua ảnh phiếu tô</h1>
+      <p class="mt-3 text-ink-soft">
+        Nhập mã học sinh, chọn đề thi rồi chụp ảnh tờ phiếu trả lời. Hệ thống tự động đọc các phần
+        I, II, III và trả điểm ngay trong vài giây.
+      </p>
+    </div>
+
+    <div class="mt-8">
+      <StudentGrader client:load />
+    </div>
+  </section>
+
+  <Footer slot="footer" />
+</BaseLayout>

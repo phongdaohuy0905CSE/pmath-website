@@ -23,3 +23,8 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# OMR Service runtime data
+omr-service/data/
+omr-service/**/__pycache__/
+*.pyc

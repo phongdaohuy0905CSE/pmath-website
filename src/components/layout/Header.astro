@@ -11,6 +11,7 @@ const settings = await getSiteSettings();
 const brandName = Astro.props.brandName ?? settings.brandName;
 const pathname = Astro.url.pathname;
 const isVault = pathname.startsWith('/tai-lieu');
+const isGrading = pathname.startsWith('/cham-bai');
 ---
 
 <header class="relative z-20 border-b border-line bg-canvas/90 backdrop-blur-xs">
@@ -41,6 +42,18 @@ const isVault = pathname.startsWith('/tai-lieu');
           ]}
         >
           Kho tài liệu
+        </a>
+        <a
+          href="/cham-bai"
+          aria-current={isGrading ? 'page' : undefined}
+          class:list={[
+            'inline-flex min-h-[44px] items-center text-sm no-underline',
+            isGrading
+              ? 'font-medium text-ink underline decoration-accent underline-offset-4'
+              : 'text-ink-soft hover:text-ink',
+          ]}
+        >
+          Chấm bài
         </a>
         <a
           href="/#ve-gia-su"
