@@ -41,9 +41,10 @@ from .omr import OMREngine
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = Path(os.environ.get("OMR_DB_PATH", str(BASE_DIR / "data" / "pmath_omr.db")))
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 TEMPLATES_DIR = Path(os.environ.get("OMR_TEMPLATES_DIR", str(BASE_DIR / "templates")))
 
-db = Database(DB_PATH)
+db = Database(DB_PATH, database_url=DATABASE_URL)
 engine = OMREngine(TEMPLATES_DIR)
 
 app = FastAPI(title="PMATH OMR Grading API", version="2.0.0")
@@ -147,8 +148,9 @@ def parse_quick_answer_key(payload: ExamIn) -> dict[str, Any]:
 def health():
     return {
         "ok": True,
+        "db_backend": db.backend,
         "templates": list(engine.templates.keys()),
-        "db_path": str(DB_PATH),
+        "db_path": str(DB_PATH) if not db.is_pg else "postgresql",
     }
 
 

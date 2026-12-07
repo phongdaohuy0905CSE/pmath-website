@@ -1,5 +1,9 @@
 """
-SQLite persistence layer for PMATH OMR Grading Service.
+Dual-backend persistence layer (PostgreSQL / Supabase + SQLite fallback) for PMATH OMR Grading Service.
+- When DATABASE_URL (postgresql://... or postgres://...) is set -> uses PostgreSQL via psycopg 3
+  (compatible with Supabase Session & Transaction Pooler, auto-creates schema on boot).
+- Otherwise -> uses local SQLite file (OMR_DB_PATH).
+
 Supports:
   - students (code like 261101 -> full_name, class_name, active, note)
   - exams (code, title, template_id, answer_key_json, structure_json, reveal_threshold, status)
@@ -9,11 +13,11 @@ Supports:
 from __future__ import annotations
 
 import json
-import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -22,138 +26,350 @@ def utcnow_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+# Map PostgreSQL lowercased column names back to exact camel/mixed-case API keys
+_PG_KEY_MAP = {
+    "score_i": "score_I",
+    "score_ii": "score_II",
+    "score_iii": "score_III",
+    "score_tl": "score_TL",
+}
+
+
+def _normalize_row(row: Any) -> dict[str, Any]:
+    if row is None:
+        return {}
+    raw = dict(row)
+    out: dict[str, Any] = {}
+    for k, v in raw.items():
+        nk = _PG_KEY_MAP.get(k, k)
+        if isinstance(v, Decimal):
+            v = float(v)
+        elif isinstance(v, datetime):
+            v = v.isoformat(timespec="seconds")
+        out[nk] = v
+    return out
+
+
+class _DBCursorAdapter:
+    def __init__(self, cur: Any, is_pg: bool):
+        self._cur = cur
+        self._is_pg = is_pg
+
+    @property
+    def rowcount(self) -> int:
+        return int(self._cur.rowcount or 0)
+
+    def fetchone(self) -> dict[str, Any] | None:
+        row = self._cur.fetchone()
+        if row is None:
+            return None
+        return _normalize_row(row)
+
+    def fetchall(self) -> list[dict[str, Any]]:
+        return [_normalize_row(r) for r in self._cur.fetchall()]
+
+    def fetchscalar(self, default: Any = 0) -> Any:
+        row = self._cur.fetchone()
+        if row is None:
+            return default
+        if isinstance(row, dict):
+            val = next(iter(row.values()), default)
+        else:
+            val = row[0]
+        if isinstance(val, Decimal):
+            return float(val)
+        return val
+
+
+class _DBConnAdapter:
+    def __init__(self, conn: Any, is_pg: bool):
+        self._conn = conn
+        self._is_pg = is_pg
+
+    def _adapt_sql(self, sql: str) -> str:
+        return sql.replace("?", "%s") if self._is_pg else sql
+
+    def execute(self, sql: str, params: Any = ()) -> _DBCursorAdapter:
+        q = self._adapt_sql(sql)
+        if self._is_pg:
+            cur = self._conn.cursor()
+            cur.execute(q, params)
+            return _DBCursorAdapter(cur, True)
+        cur = self._conn.execute(q, params)
+        return _DBCursorAdapter(cur, False)
+
+    def executemany(self, sql: str, seq_of_params: list[Any]) -> None:
+        if not seq_of_params:
+            return
+        q = self._adapt_sql(sql)
+        if self._is_pg:
+            with self._conn.cursor() as cur:
+                cur.executemany(q, seq_of_params)
+        else:
+            self._conn.executemany(q, seq_of_params)
+
+
+_SQLITE_DDL_STATEMENTS = [
+    """
+    CREATE TABLE IF NOT EXISTS students (
+        code TEXT PRIMARY KEY,
+        full_name TEXT NOT NULL,
+        class_name TEXT NOT NULL DEFAULT '',
+        grade TEXT NOT NULL DEFAULT '12',
+        active INTEGER NOT NULL DEFAULT 1,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS exams (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        template_id TEXT NOT NULL DEFAULT 'PMATH-12-BGD-V2',
+        structure_json TEXT NOT NULL DEFAULT '{}',
+        answer_key_json TEXT NOT NULL DEFAULT '{}',
+        max_score REAL NOT NULL DEFAULT 10.0,
+        reveal_threshold REAL NOT NULL DEFAULT 0.70,
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS scan_sessions (
+        token TEXT PRIMARY KEY,
+        exam_id TEXT,
+        student_code TEXT,
+        template_id TEXT NOT NULL,
+        scan_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS submissions (
+        id TEXT PRIMARY KEY,
+        exam_id TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+        student_code TEXT NOT NULL REFERENCES students(code) ON DELETE RESTRICT,
+        attempt_no INTEGER NOT NULL DEFAULT 1,
+        score_I REAL NOT NULL DEFAULT 0.0,
+        score_II REAL NOT NULL DEFAULT 0.0,
+        score_III REAL NOT NULL DEFAULT 0.0,
+        score_TL REAL NOT NULL DEFAULT 0.0,
+        total_score REAL NOT NULL DEFAULT 0.0,
+        max_score REAL NOT NULL DEFAULT 10.0,
+        pct REAL NOT NULL DEFAULT 0.0,
+        unlocked_key INTEGER NOT NULL DEFAULT 0,
+        has_manual_edit INTEGER NOT NULL DEFAULT 0,
+        reviewed INTEGER NOT NULL DEFAULT 0,
+        preview_image TEXT NOT NULL DEFAULT '',
+        stats_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_sub_student ON submissions(student_code, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_sub_exam ON submissions(exam_id, created_at DESC)",
+    """
+    CREATE TABLE IF NOT EXISTS submission_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+        part INTEGER NOT NULL,
+        q INTEGER NOT NULL,
+        sub TEXT NOT NULL DEFAULT '',
+        omr_value TEXT NOT NULL DEFAULT '',
+        student_value TEXT NOT NULL DEFAULT '',
+        correct_value TEXT NOT NULL DEFAULT '',
+        is_correct INTEGER NOT NULL DEFAULT 0,
+        confidence REAL NOT NULL DEFAULT 0.0,
+        flag TEXT NOT NULL DEFAULT '',
+        edited_by_student INTEGER NOT NULL DEFAULT 0,
+        crop_b64 TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_items_sub ON submission_items(submission_id)",
+]
+
+_POSTGRES_DDL_STATEMENTS = [
+    """
+    CREATE TABLE IF NOT EXISTS students (
+        code TEXT PRIMARY KEY,
+        full_name TEXT NOT NULL,
+        class_name TEXT NOT NULL DEFAULT '',
+        grade TEXT NOT NULL DEFAULT '12',
+        active INTEGER NOT NULL DEFAULT 1,
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS exams (
+        id TEXT PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        template_id TEXT NOT NULL DEFAULT 'PMATH-12-BGD-V2',
+        structure_json TEXT NOT NULL DEFAULT '{}',
+        answer_key_json TEXT NOT NULL DEFAULT '{}',
+        max_score DOUBLE PRECISION NOT NULL DEFAULT 10.0,
+        reveal_threshold DOUBLE PRECISION NOT NULL DEFAULT 0.70,
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS scan_sessions (
+        token TEXT PRIMARY KEY,
+        exam_id TEXT,
+        student_code TEXT,
+        template_id TEXT NOT NULL,
+        scan_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS submissions (
+        id TEXT PRIMARY KEY,
+        exam_id TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+        student_code TEXT NOT NULL REFERENCES students(code) ON DELETE RESTRICT,
+        attempt_no INTEGER NOT NULL DEFAULT 1,
+        score_i DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+        score_ii DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+        score_iii DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+        score_tl DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+        total_score DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+        max_score DOUBLE PRECISION NOT NULL DEFAULT 10.0,
+        pct DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+        unlocked_key INTEGER NOT NULL DEFAULT 0,
+        has_manual_edit INTEGER NOT NULL DEFAULT 0,
+        reviewed INTEGER NOT NULL DEFAULT 0,
+        preview_image TEXT NOT NULL DEFAULT '',
+        stats_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_sub_student ON submissions(student_code, created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_sub_exam ON submissions(exam_id, created_at DESC)",
+    """
+    CREATE TABLE IF NOT EXISTS submission_items (
+        id BIGSERIAL PRIMARY KEY,
+        submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+        part INTEGER NOT NULL,
+        q INTEGER NOT NULL,
+        sub TEXT NOT NULL DEFAULT '',
+        omr_value TEXT NOT NULL DEFAULT '',
+        student_value TEXT NOT NULL DEFAULT '',
+        correct_value TEXT NOT NULL DEFAULT '',
+        is_correct INTEGER NOT NULL DEFAULT 0,
+        confidence DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+        flag TEXT NOT NULL DEFAULT '',
+        edited_by_student INTEGER NOT NULL DEFAULT 0,
+        crop_b64 TEXT NOT NULL DEFAULT ''
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_items_sub ON submission_items(submission_id)",
+]
+
+
 class Database:
-    def __init__(self, db_path: str | Path):
+    def __init__(self, db_path: str | Path, database_url: str = ""):
+        raw_url = (database_url or "").strip()
+        self.is_pg = raw_url.startswith(("postgres://", "postgresql://"))
+        self.backend = "postgres" if self.is_pg else "sqlite"
+        self.database_url = self._normalize_pg_url(raw_url) if self.is_pg else ""
         self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if not self.is_pg:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
+
+    @staticmethod
+    def _normalize_pg_url(url: str) -> str:
+        if url.startswith("postgres://"):
+            url = "postgresql://" + url[len("postgres://"):]
+        if "sslmode=" not in url and "localhost" not in url and "127.0.0.1" not in url:
+            sep = "&" if "?" in url else "?"
+            url = f"{url}{sep}sslmode=require"
+        return url
 
     @contextmanager
     def connect(self):
-        conn = sqlite3.connect(str(self.db_path), timeout=15)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA foreign_keys=ON;")
-        try:
-            yield conn
-            conn.commit()
-        finally:
-            conn.close()
+        if self.is_pg:
+            import psycopg
+            from psycopg.rows import dict_row
+
+            # prepare_threshold=None ensures full compatibility with Supabase Transaction Pooler (port 6543)
+            conn = psycopg.connect(
+                self.database_url,
+                row_factory=dict_row,
+                connect_timeout=15,
+                prepare_threshold=None,
+            )
+            try:
+                yield _DBConnAdapter(conn, True)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+        else:
+            conn = sqlite3.connect(str(self.db_path), timeout=15)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA foreign_keys=ON;")
+            try:
+                yield _DBConnAdapter(conn, False)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
 
     def _init_schema(self):
+        ddl = _POSTGRES_DDL_STATEMENTS if self.is_pg else _SQLITE_DDL_STATEMENTS
         with self.connect() as conn:
-            conn.executescript(
-                """
-                CREATE TABLE IF NOT EXISTS students (
-                    code TEXT PRIMARY KEY,
-                    full_name TEXT NOT NULL,
-                    class_name TEXT NOT NULL DEFAULT '',
-                    grade TEXT NOT NULL DEFAULT '12',
-                    active INTEGER NOT NULL DEFAULT 1,
-                    note TEXT NOT NULL DEFAULT '',
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS exams (
-                    id TEXT PRIMARY KEY,
-                    code TEXT NOT NULL UNIQUE,
-                    title TEXT NOT NULL,
-                    template_id TEXT NOT NULL DEFAULT 'PMATH-12-BGD-V2',
-                    structure_json TEXT NOT NULL DEFAULT '{}',
-                    answer_key_json TEXT NOT NULL DEFAULT '{}',
-                    max_score REAL NOT NULL DEFAULT 10.0,
-                    reveal_threshold REAL NOT NULL DEFAULT 0.70,
-                    status TEXT NOT NULL DEFAULT 'open',
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS scan_sessions (
-                    token TEXT PRIMARY KEY,
-                    exam_id TEXT,
-                    student_code TEXT,
-                    template_id TEXT NOT NULL,
-                    scan_json TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                );
-
-                CREATE TABLE IF NOT EXISTS submissions (
-                    id TEXT PRIMARY KEY,
-                    exam_id TEXT NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
-                    student_code TEXT NOT NULL REFERENCES students(code) ON DELETE RESTRICT,
-                    attempt_no INTEGER NOT NULL DEFAULT 1,
-                    score_I REAL NOT NULL DEFAULT 0.0,
-                    score_II REAL NOT NULL DEFAULT 0.0,
-                    score_III REAL NOT NULL DEFAULT 0.0,
-                    score_TL REAL NOT NULL DEFAULT 0.0,
-                    total_score REAL NOT NULL DEFAULT 0.0,
-                    max_score REAL NOT NULL DEFAULT 10.0,
-                    pct REAL NOT NULL DEFAULT 0.0,
-                    unlocked_key INTEGER NOT NULL DEFAULT 0,
-                    has_manual_edit INTEGER NOT NULL DEFAULT 0,
-                    reviewed INTEGER NOT NULL DEFAULT 0,
-                    preview_image TEXT NOT NULL DEFAULT '',
-                    stats_json TEXT NOT NULL DEFAULT '{}',
-                    created_at TEXT NOT NULL
-                );
-
-                CREATE INDEX IF NOT EXISTS idx_sub_student ON submissions(student_code, created_at DESC);
-                CREATE INDEX IF NOT EXISTS idx_sub_exam ON submissions(exam_id, created_at DESC);
-
-                CREATE TABLE IF NOT EXISTS submission_items (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    submission_id TEXT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
-                    part INTEGER NOT NULL,
-                    q INTEGER NOT NULL,
-                    sub TEXT NOT NULL DEFAULT '',
-                    omr_value TEXT NOT NULL DEFAULT '',
-                    student_value TEXT NOT NULL DEFAULT '',
-                    correct_value TEXT NOT NULL DEFAULT '',
-                    is_correct INTEGER NOT NULL DEFAULT 0,
-                    confidence REAL NOT NULL DEFAULT 0.0,
-                    flag TEXT NOT NULL DEFAULT '',
-                    edited_by_student INTEGER NOT NULL DEFAULT 0,
-                    crop_b64 TEXT NOT NULL DEFAULT ''
-                );
-
-                CREATE INDEX IF NOT EXISTS idx_items_sub ON submission_items(submission_id);
-                """
-            )
+            for stmt in ddl:
+                conn.execute(stmt)
 
     # ---------------- STUDENTS ----------------
 
     def get_student(self, code: str) -> dict[str, Any] | None:
         with self.connect() as conn:
-            row = conn.execute("SELECT * FROM students WHERE code = ?", (code.strip(),)).fetchone()
-            return dict(row) if row else None
+            return conn.execute("SELECT * FROM students WHERE code = ?", (code.strip(),)).fetchone()
 
     def list_students(self, q: str = "", class_name: str = "") -> list[dict[str, Any]]:
-        # Tính điểm TB dựa trên lần làm bài có điểm cao nhất ở mỗi đề thi
+        # Tính điểm TB dựa trên lần làm bài có điểm cao nhất ở mỗi đề thi (chuẩn SQL cho cả SQLite & Postgres)
         sql = """
             SELECT s.*,
                    (SELECT COUNT(*) FROM submissions sub WHERE sub.student_code = s.code) AS submission_count,
-                   ROUND(AVG(best.best_score), 2) AS avg_score,
+                   (SELECT AVG(b.best_score) FROM (
+                       SELECT MAX(sub.total_score) AS best_score
+                       FROM submissions sub
+                       WHERE sub.student_code = s.code
+                       GROUP BY sub.exam_id
+                   ) AS b) AS avg_score,
                    (SELECT MAX(sub.created_at) FROM submissions sub WHERE sub.student_code = s.code) AS last_submitted_at
             FROM students s
-            LEFT JOIN (
-                SELECT student_code, exam_id, MAX(total_score) AS best_score
-                FROM submissions
-                GROUP BY student_code, exam_id
-            ) best ON best.student_code = s.code
             WHERE 1=1
         """
         params: list[Any] = []
         if q.strip():
             like = f"%{q.strip()}%"
-            sql += " AND (s.code LIKE ? OR s.full_name LIKE ? OR s.class_name LIKE ?)"
+            op = "ILIKE" if self.is_pg else "LIKE"
+            sql += f" AND (s.code {op} ? OR s.full_name {op} ? OR s.class_name {op} ?)"
             params.extend([like, like, like])
         if class_name.strip():
             sql += " AND s.class_name = ?"
             params.append(class_name.strip())
         sql += " ORDER BY s.code ASC"
         with self.connect() as conn:
-            return [dict(r) for r in conn.execute(sql, params).fetchall()]
+            rows = conn.execute(sql, params).fetchall()
+        for r in rows:
+            if r.get("avg_score") is not None:
+                r["avg_score"] = round(float(r["avg_score"]), 2)
+        return rows
 
     def next_student_code(self, prefix: str = "2611") -> str:
         with self.connect() as conn:
@@ -198,13 +414,14 @@ class Database:
                 (code, full_name.strip(), class_name.strip(), grade.strip(), 1 if active else 0, note.strip(), now, now),
             )
             row = conn.execute("SELECT * FROM students WHERE code = ?", (code,)).fetchone()
-            return dict(row)
+            return row or {}
 
     def delete_student(self, code: str) -> bool:
         with self.connect() as conn:
-            sub_cnt = conn.execute("SELECT COUNT(*) FROM submissions WHERE student_code = ?", (code,)).fetchone()[0]
+            sub_cnt = int(
+                conn.execute("SELECT COUNT(*) FROM submissions WHERE student_code = ?", (code,)).fetchscalar(0)
+            )
             if sub_cnt > 0:
-                # Soft-deactivate if student already has submission history
                 conn.execute("UPDATE students SET active = 0, updated_at = ? WHERE code = ?", (utcnow_iso(), code))
                 return True
             cur = conn.execute("DELETE FROM students WHERE code = ?", (code,))
@@ -215,7 +432,7 @@ class Database:
         if not stu:
             return None
         with self.connect() as conn:
-            rows = conn.execute(
+            history = conn.execute(
                 """
                 SELECT sub.id, sub.exam_id, e.code AS exam_code, e.title AS exam_title,
                        sub.attempt_no, sub.score_I, sub.score_II, sub.score_III, sub.score_TL,
@@ -228,7 +445,6 @@ class Database:
                 """,
                 (code,),
             ).fetchall()
-            history = [dict(r) for r in rows]
         # Mỗi đề lấy lần nộp có điểm cao nhất để tính điểm trung bình
         best_by_exam: dict[str, float] = {}
         for h in history:
@@ -249,8 +465,10 @@ class Database:
 
     # ---------------- EXAMS ----------------
 
-    def _row_to_exam(self, row: sqlite3.Row, include_key: bool = False) -> dict[str, Any]:
+    def _row_to_exam(self, row: dict[str, Any], include_key: bool = False) -> dict[str, Any]:
         d = dict(row)
+        if d.get("avg_score") is not None:
+            d["avg_score"] = round(float(d["avg_score"]), 2)
         d["structure"] = json.loads(d.pop("structure_json") or "{}")
         key = json.loads(d.pop("answer_key_json") or "{}")
         if include_key:
@@ -267,12 +485,12 @@ class Database:
         sql = """
             SELECT e.*,
                    (SELECT COUNT(*) FROM submissions s WHERE s.exam_id = e.id) AS submission_count,
-                   (SELECT ROUND(AVG(best_score), 2) FROM (
+                   (SELECT AVG(best_sub.best_score) FROM (
                        SELECT MAX(s.total_score) AS best_score
                        FROM submissions s
                        WHERE s.exam_id = e.id
                        GROUP BY s.student_code
-                   )) AS avg_score
+                   ) AS best_sub) AS avg_score
             FROM exams e
             WHERE 1=1
         """
@@ -281,7 +499,8 @@ class Database:
             sql += " AND e.status = 'open'"
         if q.strip():
             like = f"%{q.strip()}%"
-            sql += " AND (e.title LIKE ? OR e.code LIKE ?)"
+            op = "ILIKE" if self.is_pg else "LIKE"
+            sql += f" AND (e.title {op} ? OR e.code {op} ?)"
             params.extend([like, like])
         sql += " ORDER BY e.code ASC"
         with self.connect() as conn:
@@ -368,7 +587,7 @@ class Database:
                     ),
                 )
             row = conn.execute("SELECT * FROM exams WHERE id = ?", (eid,)).fetchone()
-            return self._row_to_exam(row, include_key=True)
+            return self._row_to_exam(row, include_key=True) if row else {}
 
     def delete_exam(self, exam_id: str) -> bool:
         with self.connect() as conn:
@@ -389,7 +608,6 @@ class Database:
                 """,
                 (token, exam_id, student_code, template_id, json.dumps(scan_data, ensure_ascii=False), utcnow_iso()),
             )
-            # Prune old sessions (> 500 most recent) to keep SQLite lean
             conn.execute(
                 """
                 DELETE FROM scan_sessions
@@ -403,9 +621,8 @@ class Database:
             row = conn.execute("SELECT * FROM scan_sessions WHERE token = ?", (token,)).fetchone()
             if not row:
                 return None
-            d = dict(row)
-            d["scan"] = json.loads(d.pop("scan_json"))
-            return d
+            row["scan"] = json.loads(row.pop("scan_json"))
+            return row
 
     # ---------------- SUBMISSIONS ----------------
 
@@ -423,10 +640,12 @@ class Database:
         now = utcnow_iso()
 
         with self.connect() as conn:
-            prev_cnt = conn.execute(
-                "SELECT COUNT(*) FROM submissions WHERE exam_id = ? AND student_code = ?",
-                (exam_id, student_code),
-            ).fetchone()[0]
+            prev_cnt = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM submissions WHERE exam_id = ? AND student_code = ?",
+                    (exam_id, student_code),
+                ).fetchscalar(0)
+            )
             attempt_no = prev_cnt + 1
 
             conn.execute(
@@ -520,7 +739,7 @@ class Database:
         sql += " ORDER BY sub.created_at DESC LIMIT ?"
         params.append(limit)
         with self.connect() as conn:
-            return [dict(r) for r in conn.execute(sql, params).fetchall()]
+            return conn.execute(sql, params).fetchall()
 
     def get_submission_detail(self, submission_id: str) -> dict[str, Any] | None:
         with self.connect() as conn:
@@ -541,10 +760,9 @@ class Database:
                 "SELECT * FROM submission_items WHERE submission_id = ? ORDER BY part, q, sub",
                 (submission_id,),
             ).fetchall()
-            d = dict(row)
-            d["stats"] = json.loads(d.pop("stats_json") or "{}")
-            d["items"] = [dict(i) for i in items]
-            return d
+            row["stats"] = json.loads(row.pop("stats_json") or "{}")
+            row["items"] = items
+            return row
 
     def update_submission_review(
         self, submission_id: str, score_tl: float | None = None, reviewed: bool | None = None

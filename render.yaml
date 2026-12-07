@@ -7,6 +7,8 @@ services:
     plan: free
     healthCheckPath: /health
     envVars:
+      - key: DATABASE_URL
+        sync: false
       - key: OMR_DB_PATH
         value: /tmp/pmath_omr.db
       - key: ADMIN_UPLOAD_SECRET
