@@ -3,13 +3,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Header from '../components/layout/Header.astro';
 import Footer from '../components/layout/Footer.astro';
 import Hero from '../components/home/Hero.astro';
-import FeaturedCourses from '../components/home/FeaturedCourses.astro';
+import OmrExamShowcase from '../components/home/OmrExamShowcase.astro';
 import ToolsAndEbook from '../components/home/ToolsAndEbook.astro';
 import ClassShowcase from '../components/home/ClassShowcase.astro';
 import FeaturedDocuments from '../components/home/FeaturedDocuments.astro';
+import FeaturedCourses from '../components/home/FeaturedCourses.astro';
 import AboutTutor from '../components/home/AboutTutor.astro';
-import StudentFeedback from '../components/home/StudentFeedback.astro';
 import ContactCta from '../components/home/ContactCta.astro';
+import LightboxModal from '../components/common/LightboxModal.astro';
 import { getSiteSettings } from '../lib/content';
 
 const settings = await getSiteSettings();
@@ -22,13 +23,14 @@ const settings = await getSiteSettings();
   <Header slot="header" brandName={settings.brandName} />
 
   <Hero settings={settings} />
-  <FeaturedCourses settings={settings} />
+  <OmrExamShowcase />
   <ToolsAndEbook settings={settings} />
   <ClassShowcase settings={settings} />
   <FeaturedDocuments />
+  <FeaturedCourses settings={settings} />
   <AboutTutor settings={settings} />
-  <StudentFeedback />
   <ContactCta settings={settings} />
+  <LightboxModal />
 
   <Footer slot="footer" />
 </BaseLayout>

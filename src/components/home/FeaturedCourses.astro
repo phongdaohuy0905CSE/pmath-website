@@ -22,54 +22,30 @@ function statusDotClass(status: CourseStatusValue): string {
 
 <section id="khoa-hoc" class="container-page border-t border-line py-14 md:py-20">
   <div class="max-w-2xl">
-    <h2>Khóa học, học phí và lịch học</h2>
+    <h2>Khóa học và học phí</h2>
     <p class="mt-3 text-ink-soft">
-      Lớp 11 giới hạn sĩ số tối đa 10 học sinh, lớp 12 theo sát hàng tuần kèm tặng miễn phí lớp
-      ĐGNL Toán và Tư duy Logic, hoặc kèm 1-1 linh hoạt.
+      Lớp 11 giới hạn tối đa 10 học sinh, lớp 12 theo sát hàng tuần (tặng kèm lớp ĐGNL Toán và Tư
+      duy Logic), hoặc học kèm 1-1 theo lịch riêng.
     </p>
   </div>
 
-  <div class="mt-8 border border-line bg-surface p-5 sm:p-6">
-    <dl class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-      <div>
-        <dt class="text-sm text-ink-soft">Học phí lớp 12</dt>
-        <dd class="mt-1 font-serif text-xl font-medium text-ink">{settings.classTuition}</dd>
-        <dd class="mt-0.5 text-xs text-ink-soft">Tặng kèm miễn phí lớp ĐGNL</dd>
-      </div>
-      <div>
-        <dt class="text-sm text-ink-soft">Học phí lớp 11 (≤ 10 HS)</dt>
-        <dd class="mt-1 font-serif text-xl font-medium text-ink">650.000đ – 800.000đ / tháng</dd>
-        <dd class="mt-0.5 text-xs text-ink-soft">Tùy số lượng học viên</dd>
-      </div>
-      <div>
-        <dt class="text-sm text-ink-soft">Lớp ĐGNL Toán &amp; Tư duy Logic</dt>
-        <dd class="mt-1 font-serif text-xl font-medium text-ink">500.000đ / tháng</dd>
-        <dd class="mt-0.5 text-xs text-ink-soft">Không giới hạn sĩ số, tặng kèm khóa 12</dd>
-      </div>
-      <div>
-        <dt class="text-sm text-ink-soft">Học phí kèm 1-1</dt>
-        <dd class="mt-1 font-serif text-xl font-medium text-ink">{settings.oneOnOneTuition}</dd>
-        <dd class="mt-0.5 text-xs text-ink-soft">Sắp xếp lịch học linh hoạt</dd>
-      </div>
-    </dl>
-
-    <dl class="mt-5 grid grid-cols-1 gap-5 border-t border-line pt-5 sm:grid-cols-3">
-      <div>
-        <dt class="text-sm text-ink-soft">Lịch học lớp 12</dt>
-        <dd class="mt-1 font-medium text-ink">Tối Thứ 2, 4, 6 (19:30 – 21:00)</dd>
-      </div>
-      <div>
-        <dt class="text-sm text-ink-soft">Lịch học lớp 11 (≤ 10 HS)</dt>
-        <dd class="mt-1 font-medium text-ink">Tối Thứ 2, 6 (18:00 – 19:30)</dd>
-      </div>
-      <div>
-        <dt class="text-sm text-ink-soft">Lịch học ĐGNL Toán &amp; Tư duy Logic</dt>
-        <dd class="mt-1 font-medium text-ink">Tối Chủ Nhật (21:00 – 23:00)</dd>
-      </div>
-    </dl>
-
-    <p class="mt-5 border-t border-line pt-4 text-sm text-ink-soft">{settings.tuitionNote}</p>
-  </div>
+  <dl class="mt-7 grid grid-cols-1 gap-4 border-y border-line py-5 sm:grid-cols-3 sm:gap-6">
+    <div>
+      <dt class="text-sm text-ink-soft">Lớp 12 (Tối T2, T4, T6 · 19:30–21:00)</dt>
+      <dd class="mt-1 font-serif text-xl font-medium text-ink">{settings.classTuition}</dd>
+      <dd class="mt-0.5 text-xs text-ink-soft">Tặng kèm lớp ĐGNL tối CN (21:00–23:00)</dd>
+    </div>
+    <div>
+      <dt class="text-sm text-ink-soft">Lớp 11 ≤ 10 HS (Tối T2, T6 · 18:00–19:30)</dt>
+      <dd class="mt-1 font-serif text-xl font-medium text-ink">650.000đ – 800.000đ / tháng</dd>
+      <dd class="mt-0.5 text-xs text-ink-soft">Học phí tùy quy mô nhóm</dd>
+    </div>
+    <div>
+      <dt class="text-sm text-ink-soft">Kèm 1-1 (lịch linh hoạt)</dt>
+      <dd class="mt-1 font-serif text-xl font-medium text-ink">{settings.oneOnOneTuition}</dd>
+      <dd class="mt-0.5 text-xs text-ink-soft">{settings.tuitionNote}</dd>
+    </div>
+  </dl>
 
   <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
     {

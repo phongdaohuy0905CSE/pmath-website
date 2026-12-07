@@ -1,0 +1,34 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import Header from '../../components/layout/Header.astro';
+import Footer from '../../components/layout/Footer.astro';
+import StudentFeedback from '../../components/home/StudentFeedback.astro';
+import ContactCta from '../../components/home/ContactCta.astro';
+import LightboxModal from '../../components/common/LightboxModal.astro';
+import { getSiteSettings } from '../../lib/content';
+
+const settings = await getSiteSettings();
+---
+
+<BaseLayout
+  title={`Phản hồi từ học sinh & phụ huynh — ${settings.brandName}`}
+  description="Tổng hợp tin nhắn và kết quả thực tế từ học sinh, phụ huynh theo học các lớp Toán tại PMATH EDUCATION."
+>
+  <Header slot="header" brandName={settings.brandName} />
+
+  <section class="container-page py-12 md:py-16">
+    <div class="max-w-2xl">
+      <h1>Phản hồi thực tế</h1>
+      <p class="mt-4 text-ink-soft">
+        Những tin nhắn trao đổi trực tiếp với phụ huynh và học sinh trong quá trình học, ôn thi và
+        cải thiện điểm số qua từng giai đoạn.
+      </p>
+    </div>
+  </section>
+
+  <StudentFeedback />
+  <ContactCta settings={settings} />
+  <LightboxModal />
+
+  <Footer slot="footer" />
+</BaseLayout>

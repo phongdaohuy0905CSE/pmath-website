@@ -129,13 +129,18 @@ class Database:
             return dict(row) if row else None
 
     def list_students(self, q: str = "", class_name: str = "") -> list[dict[str, Any]]:
+        # Tính điểm TB dựa trên lần làm bài có điểm cao nhất ở mỗi đề thi
         sql = """
             SELECT s.*,
-                   COUNT(sub.id) AS submission_count,
-                   ROUND(AVG(sub.total_score), 2) AS avg_score,
-                   MAX(sub.created_at) AS last_submitted_at
+                   (SELECT COUNT(*) FROM submissions sub WHERE sub.student_code = s.code) AS submission_count,
+                   ROUND(AVG(best.best_score), 2) AS avg_score,
+                   (SELECT MAX(sub.created_at) FROM submissions sub WHERE sub.student_code = s.code) AS last_submitted_at
             FROM students s
-            LEFT JOIN submissions sub ON sub.student_code = s.code
+            LEFT JOIN (
+                SELECT student_code, exam_id, MAX(total_score) AS best_score
+                FROM submissions
+                GROUP BY student_code, exam_id
+            ) best ON best.student_code = s.code
             WHERE 1=1
         """
         params: list[Any] = []
@@ -146,7 +151,7 @@ class Database:
         if class_name.strip():
             sql += " AND s.class_name = ?"
             params.append(class_name.strip())
-        sql += " GROUP BY s.code ORDER BY s.code ASC"
+        sql += " ORDER BY s.code ASC"
         with self.connect() as conn:
             return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
@@ -224,14 +229,20 @@ class Database:
                 (code,),
             ).fetchall()
             history = [dict(r) for r in rows]
-        scores = [h["total_score"] for h in history]
+        # Mỗi đề lấy lần nộp có điểm cao nhất để tính điểm trung bình
+        best_by_exam: dict[str, float] = {}
+        for h in history:
+            eid = h["exam_id"]
+            if eid not in best_by_exam or h["total_score"] > best_by_exam[eid]:
+                best_by_exam[eid] = h["total_score"]
+        best_scores = list(best_by_exam.values())
         return {
             "student": stu,
             "summary": {
                 "total_submissions": len(history),
-                "unique_exams": len({h["exam_id"] for h in history}),
-                "avg_score": round(sum(scores) / len(scores), 2) if scores else 0.0,
-                "best_score": max(scores) if scores else 0.0,
+                "unique_exams": len(best_by_exam),
+                "avg_score": round(sum(best_scores) / len(best_scores), 2) if best_scores else 0.0,
+                "best_score": max(best_scores) if best_scores else 0.0,
             },
             "submissions": history,
         }
@@ -256,7 +267,12 @@ class Database:
         sql = """
             SELECT e.*,
                    (SELECT COUNT(*) FROM submissions s WHERE s.exam_id = e.id) AS submission_count,
-                   (SELECT ROUND(AVG(s.total_score), 2) FROM submissions s WHERE s.exam_id = e.id) AS avg_score
+                   (SELECT ROUND(AVG(best_score), 2) FROM (
+                       SELECT MAX(s.total_score) AS best_score
+                       FROM submissions s
+                       WHERE s.exam_id = e.id
+                       GROUP BY s.student_code
+                   )) AS avg_score
             FROM exams e
             WHERE 1=1
         """
@@ -553,7 +569,7 @@ class Database:
         eid = exam["id"]
         with self.connect() as conn:
             subs = conn.execute(
-                "SELECT total_score, pct, unlocked_key, has_manual_edit FROM submissions WHERE exam_id = ?",
+                "SELECT student_code, total_score, pct, unlocked_key, has_manual_edit FROM submissions WHERE exam_id = ?",
                 (eid,),
             ).fetchall()
             q_stats = conn.execute(
@@ -570,14 +586,20 @@ class Database:
                 """,
                 (eid,),
             ).fetchall()
-        scores = [r["total_score"] for r in subs]
+        all_scores = [r["total_score"] for r in subs]
+        best_by_student: dict[str, float] = {}
+        for r in subs:
+            sc = r["student_code"]
+            if sc not in best_by_student or r["total_score"] > best_by_student[sc]:
+                best_by_student[sc] = r["total_score"]
+        best_scores = list(best_by_student.values())
         return {
             "exam": exam,
             "summary": {
                 "submission_count": len(subs),
-                "avg_score": round(sum(scores) / len(scores), 2) if scores else 0.0,
-                "max_score": max(scores) if scores else 0.0,
-                "min_score": min(scores) if scores else 0.0,
+                "avg_score": round(sum(best_scores) / len(best_scores), 2) if best_scores else 0.0,
+                "max_score": max(all_scores) if all_scores else 0.0,
+                "min_score": min(all_scores) if all_scores else 0.0,
                 "unlocked_rate": round(sum(r["unlocked_key"] for r in subs) / len(subs), 3) if subs else 0.0,
                 "manual_edit_count": sum(r["has_manual_edit"] for r in subs),
             },

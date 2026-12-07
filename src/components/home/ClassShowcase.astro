@@ -180,54 +180,6 @@ const GALLERY_CATEGORY_LABELS: Record<'lop-hoc' | 'tai-lieu' | 'bai-giang', stri
     )
   }
 
-  <div
-    id="gallery-lightbox"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="lightbox-title"
-    hidden
-    class="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-3 sm:p-6"
-  >
-    <div class="flex max-h-[92dvh] w-full max-w-6xl flex-col border border-line bg-surface">
-      <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
-        <h3 id="lightbox-title" class="min-w-0 flex-1 truncate text-lg text-ink sm:text-xl"></h3>
-        <button
-          id="lightbox-close"
-          type="button"
-          class="btn-icon"
-          aria-label="Đóng khung xem ảnh"
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.75"
-            stroke-linecap="round"
-            aria-hidden="true"
-          >
-            <path d="M18 6 6 18" />
-            <path d="m6 6 12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <div class="flex flex-1 items-center justify-center overflow-auto bg-canvas p-2 sm:p-4">
-        <img
-          id="lightbox-img"
-          src=""
-          alt=""
-          class="max-h-[72dvh] w-auto max-w-full object-contain"
-        />
-      </div>
-
-      <p
-        id="lightbox-caption"
-        class="border-t border-line bg-surface px-4 py-3 text-sm text-ink-soft sm:px-6"
-      ></p>
-    </div>
-  </div>
 </section>
 
 <script>
@@ -250,58 +202,5 @@ const GALLERY_CATEGORY_LABELS: Record<'lop-hoc' | 'tai-lieu' | 'bai-giang', stri
 
       slot.replaceChildren(iframe);
     });
-  });
-
-  const lightbox = document.getElementById('gallery-lightbox');
-  const lightboxImg = document.getElementById('lightbox-img') as HTMLImageElement | null;
-  const lightboxTitle = document.getElementById('lightbox-title');
-  const lightboxCaption = document.getElementById('lightbox-caption');
-  const lightboxClose = document.getElementById('lightbox-close');
-  let returnFocusTarget: HTMLElement | null = null;
-  let previousOverflow = '';
-
-  const closeLightbox = () => {
-    if (!lightbox || lightbox.hidden) return;
-    lightbox.hidden = true;
-    document.body.style.overflow = previousOverflow;
-    if (lightboxImg) {
-      lightboxImg.src = '';
-      lightboxImg.alt = '';
-    }
-    returnFocusTarget?.focus();
-    returnFocusTarget = null;
-  };
-
-  document.querySelectorAll<HTMLButtonElement>('[data-lightbox-src]').forEach((trigger) => {
-    trigger.addEventListener('click', () => {
-      const src = trigger.dataset.lightboxSrc;
-      const title = trigger.dataset.lightboxTitle || '';
-      const caption = trigger.dataset.lightboxCaption || '';
-      if (!lightbox || !lightboxImg || !lightboxTitle || !lightboxCaption || !src) return;
-
-      returnFocusTarget = trigger;
-      previousOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-
-      lightboxImg.src = src;
-      lightboxImg.alt = title;
-      lightboxTitle.textContent = title;
-      lightboxCaption.textContent = caption;
-      lightbox.hidden = false;
-      lightboxClose?.focus();
-    });
-  });
-
-  lightboxClose?.addEventListener('click', closeLightbox);
-  lightbox?.addEventListener('click', (event) => {
-    if (event.target === lightbox) {
-      closeLightbox();
-    }
-  });
-  window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && lightbox && !lightbox.hidden) {
-      event.preventDefault();
-      closeLightbox();
-    }
   });
 </script>

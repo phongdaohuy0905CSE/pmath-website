@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { href: '/#khoa-hoc', label: 'Khóa học' },
   { href: '/tai-lieu', label: 'Kho tài liệu' },
   { href: '/cham-bai', label: 'Chấm bài' },
+  { href: '/phan-hoi', label: 'Phản hồi' },
   { href: '/#ve-gia-su', label: 'Về gia sư' },
 ];
 
