@@ -221,9 +221,15 @@ export default function StudentGrader() {
         method: 'POST',
         body: fd,
       });
-      const data = (await res.json()) as ScanResponse & { detail?: string };
-      if (!res.ok) {
-        throw new Error(data.detail || `Quét phiếu thất bại (mã ${res.status}).`);
+      const rawText = await res.text();
+      let data: (ScanResponse & { detail?: string }) | null = null;
+      try {
+        data = JSON.parse(rawText) as ScanResponse & { detail?: string };
+      } catch {
+        throw new Error(rawText || `Quét phiếu thất bại (mã ${res.status}).`);
+      }
+      if (!res.ok || !data) {
+        throw new Error(data?.detail || `Quét phiếu thất bại (mã ${res.status}).`);
       }
 
       setScanResult(data);

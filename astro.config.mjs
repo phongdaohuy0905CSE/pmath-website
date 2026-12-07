@@ -12,6 +12,10 @@ export default defineConfig({
   site: process.env.SITE_URL || 'https://giasutoan.vn',
   output: 'static',
   adapter: vercel(),
+  security: {
+    // Tắt kiểm tra Origin mặc định của Astro 5 để không chặn FormData POST khi domain Vercel khác SITE_URL
+    checkOrigin: false,
+  },
   integrations: [
     react(),
     mdx(),
