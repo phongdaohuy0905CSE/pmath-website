@@ -586,6 +586,29 @@ class Database:
                 """,
                 (eid,),
             ).fetchall()
+            wrong_stu_rows = conn.execute(
+                """
+                SELECT DISTINCT si.part, si.q, si.sub, s.student_code, st.full_name
+                FROM submission_items si
+                JOIN submissions s ON s.id = si.submission_id
+                LEFT JOIN students st ON st.code = s.student_code
+                WHERE s.exam_id = ? AND si.is_correct = 0
+                ORDER BY si.part, si.q, si.sub, s.student_code
+                """,
+                (eid,),
+            ).fetchall()
+
+        wrong_students_map: dict[tuple[int, int, str], list[dict[str, str]]] = {}
+        for wr in wrong_stu_rows:
+            k = (int(wr["part"]), int(wr["q"]), str(wr["sub"] or ""))
+            wrong_students_map.setdefault(k, []).append(
+                {"code": str(wr["student_code"]), "full_name": str(wr["full_name"] or wr["student_code"])}
+            )
+
+        def _format_q_label(part: int, q: int, sub: str) -> str:
+            part_roman = {1: "I", 2: "II", 3: "III"}.get(part, str(part))
+            return f"Phần {part_roman} - Câu {q}{sub}"
+
         all_scores = [r["total_score"] for r in subs]
         best_by_student: dict[str, float] = {}
         for r in subs:
@@ -593,26 +616,116 @@ class Database:
             if sc not in best_by_student or r["total_score"] > best_by_student[sc]:
                 best_by_student[sc] = r["total_score"]
         best_scores = list(best_by_student.values())
+        avg_score = round(sum(best_scores) / len(best_scores), 2) if best_scores else 0.0
+        max_score = max(all_scores) if all_scores else 0.0
+        min_score = min(all_scores) if all_scores else 0.0
+        unlocked_rate = round(sum(r["unlocked_key"] for r in subs) / len(subs), 3) if subs else 0.0
+
+        question_accuracy: list[dict[str, Any]] = []
+        for r in q_stats:
+            part = int(r["part"])
+            q_num = int(r["q"])
+            sub_lbl = str(r["sub"] or "")
+            total = int(r["total"])
+            correct = int(r["correct_cnt"] or 0)
+            wrong_count = max(0, total - correct)
+            wrong_rate = round(wrong_count / total, 3) if total else 0.0
+            wrong_students = wrong_students_map.get((part, q_num, sub_lbl), [])
+            question_accuracy.append(
+                {
+                    "part": part,
+                    "q": q_num,
+                    "sub": sub_lbl,
+                    "label": _format_q_label(part, q_num, sub_lbl),
+                    "total": total,
+                    "correct": correct,
+                    "wrong_count": wrong_count,
+                    "wrong_student_count": len(wrong_students),
+                    "wrong_rate": wrong_rate,
+                    "accuracy": round(correct / total, 3) if total else 0.0,
+                    "edited_count": int(r["edited_cnt"] or 0),
+                    "wrong_students": wrong_students,
+                }
+            )
+
+        wrong_questions = sorted(
+            [q for q in question_accuracy if q["wrong_count"] >= 1],
+            key=lambda x: (-x["wrong_count"], -x["wrong_rate"], x["part"], x["q"], x["sub"]),
+        )
+
+        # Tổng hợp nhận xét & hướng ôn tập cho người dạy
+        focus_areas: list[str] = []
+        if not subs:
+            overview_comment = "Chưa có bài nộp nào cho đề thi này."
+        else:
+            overview_comment = (
+                f"Đã chấm {len(subs)} lượt nộp ({len(best_by_student)} học sinh). "
+                f"Điểm trung bình (tính theo lần cao nhất): {avg_score}/{exam.get('max_score', 10)} đ, "
+                f"cao nhất {max_score} đ, thấp nhất {min_score} đ; "
+                f"{round(unlocked_rate * 100)}% lượt nộp đạt ngưỡng mở đáp án."
+            )
+            if not wrong_questions:
+                focus_areas.append("Tất cả các câu đều đạt 100% chính xác, có thể tăng độ khó ở đề tiếp theo.")
+            else:
+                top_wrong = wrong_questions[:5]
+                top_labels = ", ".join(
+                    f"{item['label']} ({item['wrong_student_count']} HS sai, {round(item['wrong_rate'] * 100)}%)"
+                    for item in top_wrong
+                )
+                focus_areas.append(f"Nhóm câu cần ưu tiên sửa đầu buổi tới: {top_labels}.")
+
+                for part_num, part_name, advice in [
+                    (
+                        1,
+                        "Phần I (Trắc nghiệm nhiều lựa chọn)",
+                        "Củng cố kiến thức nền tảng, dấu hiệu nhận biết nhanh và thao tác bấm máy kiểm tra lại.",
+                    ),
+                    (
+                        2,
+                        "Phần II (Đúng/Sai)",
+                        "Rèn kỹ thuật kiểm tra từng mệnh đề độc lập và phản ví dụ để tránh mất điểm dây chuyền.",
+                    ),
+                    (
+                        3,
+                        "Phần III (Trả lời ngắn)",
+                        "Ôn lại bước biến đổi cuối, điều kiện bài toán và quy ước làm tròn/ghi đáp án số.",
+                    ),
+                ]:
+                    part_items = [q for q in question_accuracy if q["part"] == part_num]
+                    part_wrong = [q for q in part_items if q["wrong_count"] >= 1]
+                    if part_wrong:
+                        avg_wrong_rate = sum(q["wrong_rate"] for q in part_items) / len(part_items)
+                        if avg_wrong_rate >= 0.35:
+                            focus_areas.append(
+                                f"{part_name} có tỉ lệ sai cao ({round(avg_wrong_rate * 100)}%): {advice}"
+                            )
+                        else:
+                            sample = ", ".join(q["label"].replace(f"Phần { {1:'I',2:'II',3:'III'}[part_num] } - ", "") for q in part_wrong[:3])
+                            focus_areas.append(
+                                f"{part_name} sai rải rác ở {sample}: {advice}"
+                            )
+
+                if avg_score < 6.0:
+                    focus_areas.append(
+                        "Điểm trung bình dưới 6.0: nên dành 15–20 phút đầu giờ ôn lại công thức cốt lõi và cho làm lại các câu mức Nhận biết/Thông hiểu."
+                    )
+
         return {
             "exam": exam,
             "summary": {
                 "submission_count": len(subs),
-                "avg_score": round(sum(best_scores) / len(best_scores), 2) if best_scores else 0.0,
-                "max_score": max(all_scores) if all_scores else 0.0,
-                "min_score": min(all_scores) if all_scores else 0.0,
-                "unlocked_rate": round(sum(r["unlocked_key"] for r in subs) / len(subs), 3) if subs else 0.0,
+                "unique_students": len(best_by_student),
+                "avg_score": avg_score,
+                "max_score": max_score,
+                "min_score": min_score,
+                "unlocked_rate": unlocked_rate,
                 "manual_edit_count": sum(r["has_manual_edit"] for r in subs),
+                "wrong_question_count": len(wrong_questions),
             },
-            "question_accuracy": [
-                {
-                    "part": r["part"],
-                    "q": r["q"],
-                    "sub": r["sub"],
-                    "total": r["total"],
-                    "correct": r["correct_cnt"],
-                    "accuracy": round(r["correct_cnt"] / r["total"], 3) if r["total"] else 0.0,
-                    "edited_count": r["edited_cnt"],
-                }
-                for r in q_stats
-            ],
+            "question_accuracy": question_accuracy,
+            "wrong_questions": wrong_questions,
+            "review_guidance": {
+                "overview_comment": overview_comment,
+                "focus_areas": focus_areas,
+            },
         }

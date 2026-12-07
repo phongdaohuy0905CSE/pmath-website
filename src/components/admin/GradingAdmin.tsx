@@ -63,6 +63,40 @@ interface SubmissionDetailData {
   }>;
 }
 
+interface ExamWrongQuestion {
+  part: number;
+  q: number;
+  sub: string;
+  label: string;
+  total: number;
+  correct: number;
+  wrong_count: number;
+  wrong_student_count: number;
+  wrong_rate: number;
+  accuracy: number;
+  edited_count: number;
+  wrong_students: Array<{ code: string; full_name: string }>;
+}
+
+interface ExamAnalyticsData {
+  exam: ExamItem;
+  summary: {
+    submission_count: number;
+    unique_students: number;
+    avg_score: number;
+    max_score: number;
+    min_score: number;
+    unlocked_rate: number;
+    manual_edit_count: number;
+    wrong_question_count: number;
+  };
+  wrong_questions: ExamWrongQuestion[];
+  review_guidance: {
+    overview_comment: string;
+    focus_areas: string[];
+  };
+}
+
 export default function GradingAdmin() {
   const [secret, setSecret] = useState('');
   const [unlocked, setUnlocked] = useState(false);
@@ -101,6 +135,9 @@ export default function GradingAdmin() {
   const [subOnlyEdited, setSubOnlyEdited] = useState(false);
   const [selectedSub, setSelectedSub] = useState<SubmissionDetailData | null>(null);
   const [essayScoreInput, setEssayScoreInput] = useState('0');
+  const [selectedAnalytics, setSelectedAnalytics] = useState<ExamAnalyticsData | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState('');
 
   useEffect(() => {
     try {
@@ -346,6 +383,28 @@ export default function GradingAdmin() {
     a.download = 'pmath_bang_diem.csv';
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const openExamAnalytics = async (examIdOrCode: string) => {
+    if (!examIdOrCode) return;
+    setAnalyticsLoading(true);
+    setAnalyticsError('');
+    try {
+      const res = await fetch(
+        `/api/omr/admin/exams/${encodeURIComponent(examIdOrCode)}/analytics`,
+        { headers: { 'X-Admin-Secret': secret.trim() } }
+      );
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { detail?: string };
+        throw new Error(d.detail || 'Không tải được thống kê đề thi.');
+      }
+      const data = (await res.json()) as ExamAnalyticsData;
+      setSelectedAnalytics(data);
+    } catch (err) {
+      setAnalyticsError(err instanceof Error ? err.message : 'Lỗi tải thống kê đề thi.');
+    } finally {
+      setAnalyticsLoading(false);
+    }
   };
 
   if (!unlocked) {
@@ -810,13 +869,22 @@ export default function GradingAdmin() {
                       {ex.avg_score != null ? ` · TB ${ex.avg_score} đ` : ''}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => editExam(ex)}
-                    className="btn btn-ghost !min-h-[34px] !px-3 !text-xs shrink-0"
-                  >
-                    Sửa đáp án
-                  </button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openExamAnalytics(ex.id)}
+                      className="btn btn-primary !min-h-[34px] !px-3 !text-xs"
+                    >
+                      Thống kê câu sai
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => editExam(ex)}
+                      className="btn btn-ghost !min-h-[34px] !px-3 !text-xs"
+                    >
+                      Sửa đáp án
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -859,13 +927,32 @@ export default function GradingAdmin() {
                 Lọc
               </button>
             </div>
-            <button
-              type="button"
-              onClick={downloadCsv}
-              className="btn btn-primary !min-h-[36px] !px-4 !text-xs"
-            >
-              Xuất bảng điểm CSV (Excel / Sheet)
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {exams.length > 0 && (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) void openExamAnalytics(e.target.value);
+                  }}
+                  aria-label="Chọn đề xem thống kê câu sai và hướng ôn tập"
+                  className="field-input !w-auto !min-h-[36px] text-xs"
+                >
+                  <option value="">Thống kê câu sai &amp; hướng ôn tập theo đề...</option>
+                  {exams.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      #{ex.code} — {ex.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={downloadCsv}
+                className="btn btn-primary !min-h-[36px] !px-4 !text-xs"
+              >
+                Xuất bảng điểm CSV (Excel / Sheet)
+              </button>
+            </div>
           </div>
 
           <div className="border border-line bg-surface p-4 overflow-x-auto">
@@ -1050,6 +1137,139 @@ export default function GradingAdmin() {
               alt="Xem trước Phiếu trả lời PMATH v2 chuẩn BGD"
               className="mx-auto max-h-[520px] w-auto border border-line bg-white"
             />
+          </div>
+        </div>
+      )}
+
+      {(analyticsLoading || analyticsError) && (
+        <div className="border border-line bg-surface p-4 text-sm">
+          {analyticsLoading && <p className="text-ink-soft">Đang tổng hợp thống kê câu sai và nhận xét đề...</p>}
+          {analyticsError && <p className="text-red-400">{analyticsError}</p>}
+        </div>
+      )}
+
+      {/* MODAL: EXAM WRONG-QUESTION ANALYTICS & REVIEW GUIDANCE */}
+      {selectedAnalytics && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Thống kê câu sai và hướng ôn tập"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-scrim p-3 sm:p-6"
+        >
+          <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col border border-line bg-surface">
+            <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+              <div className="min-w-0">
+                <p className="font-mono text-xs text-accent">#{selectedAnalytics.exam.code}</p>
+                <h3 className="truncate !text-lg text-ink">{selectedAnalytics.exam.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedAnalytics(null)}
+                className="btn btn-ghost !min-h-[34px] !px-3 !text-xs shrink-0"
+              >
+                Đóng
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-6">
+              <dl className="grid grid-cols-2 gap-4 border border-line bg-canvas p-4 sm:grid-cols-4">
+                <div>
+                  <dt className="text-xs text-ink-soft">Lượt nộp / Học sinh</dt>
+                  <dd className="mt-1 font-serif text-xl text-ink">
+                    {selectedAnalytics.summary.submission_count} / {selectedAnalytics.summary.unique_students} HS
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-soft">Điểm TB (lần cao nhất)</dt>
+                  <dd className="mt-1 font-serif text-xl text-ink">
+                    {selectedAnalytics.summary.avg_score} đ
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-soft">Cao nhất / Thấp nhất</dt>
+                  <dd className="mt-1 font-serif text-xl text-ink">
+                    {selectedAnalytics.summary.max_score} / {selectedAnalytics.summary.min_score}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-ink-soft">Số câu có bạn sai (≥ 1)</dt>
+                  <dd className="mt-1 font-serif text-xl text-accent">
+                    {selectedAnalytics.summary.wrong_question_count} câu
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="border border-line bg-canvas p-4 space-y-3">
+                <h4 className="font-serif text-lg text-ink">Nhận xét &amp; hướng ôn tập cho người dạy</h4>
+                <p className="text-sm text-ink">{selectedAnalytics.review_guidance.overview_comment}</p>
+                {selectedAnalytics.review_guidance.focus_areas.length > 0 && (
+                  <ul className="space-y-2 border-t border-line pt-3 text-sm text-ink-soft">
+                    {selectedAnalytics.review_guidance.focus_areas.map((tip, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+                        <span>{tip}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <h4 className="font-serif text-lg text-ink">
+                  Thống kê các câu có học sinh làm sai (từ 1 bạn trở lên)
+                </h4>
+
+                {selectedAnalytics.wrong_questions.length === 0 ? (
+                  <p className="border border-line bg-canvas p-4 text-sm text-ink-soft">
+                    Chưa có câu nào bị sai (hoặc chưa có bài nộp cho đề này).
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto border border-line bg-canvas">
+                    <table className="w-full text-left text-xs sm:text-sm">
+                      <thead className="border-b border-line text-ink-soft">
+                        <tr>
+                          <th className="px-3 py-2.5">Câu hỏi</th>
+                          <th className="px-3 py-2.5">SL lượt sai</th>
+                          <th className="px-3 py-2.5">Tỉ lệ sai</th>
+                          <th className="px-3 py-2.5">Học sinh làm sai</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {selectedAnalytics.wrong_questions.map((item) => (
+                          <tr key={`${item.part}-${item.q}-${item.sub}`}>
+                            <td className="px-3 py-2.5 font-medium text-ink whitespace-nowrap">
+                              {item.label}
+                            </td>
+                            <td className="px-3 py-2.5 font-mono whitespace-nowrap">
+                              <span className="font-semibold text-ink">{item.wrong_count}</span>
+                              <span className="text-ink-soft"> / {item.total} lượt</span>
+                            </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              <span
+                                className={
+                                  item.wrong_rate >= 0.5
+                                    ? 'font-mono font-semibold text-red-400'
+                                    : 'font-mono text-status-upcoming'
+                                }
+                              >
+                                {Math.round(item.wrong_rate * 100)}%
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 text-xs text-ink-soft">
+                              {item.wrong_students.length > 0
+                                ? item.wrong_students
+                                    .map((s) => `${s.full_name} (${s.code})`)
+                                    .join(', ')
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}
