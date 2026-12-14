@@ -20,7 +20,7 @@ export default defineConfig({
     react(),
     mdx(),
     sitemap({
-      filter: (page) => !page.includes('/admin/') && !page.includes('/keystatic'),
+      filter: (page) => !page.includes('/admin/') && !page.includes('/keystatic') && !page.includes('/cham-bai'),
     }),
     keystatic(),
   ],

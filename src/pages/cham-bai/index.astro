@@ -1,7 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import Header from '../../components/layout/Header.astro';
-import Footer from '../../components/layout/Footer.astro';
+import ThemeToggle from '../../components/layout/ThemeToggle';
 import StudentGrader from '../../components/grading/StudentGrader';
 import { getSiteSettings } from '../../lib/content';
 
@@ -13,8 +12,21 @@ const settings = await getSiteSettings();
 <BaseLayout
   title={`Chấm bài thi tự động — ${settings.brandName}`}
   description="Chụp ảnh phiếu trả lời trắc nghiệm chuẩn BGD&ĐT để chấm điểm ngay lập tức và lưu lịch sử học tập tại PMATH EDUCATION."
+  noindex={true}
 >
-  <Header slot="header" />
+  <header slot="header" class="relative z-20 border-b border-line bg-canvas/90 backdrop-blur-xs">
+    <div class="container-page flex h-16 items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <span class="inline-flex min-h-[44px] items-center font-serif text-xl font-medium tracking-tight text-ink select-none">
+          {settings.brandName}
+        </span>
+        <span class="hidden border-l border-line pl-3 text-xs uppercase tracking-[0.12em] text-ink-soft sm:inline-flex">
+          Cổng nộp bài
+        </span>
+      </div>
+      <ThemeToggle client:load />
+    </div>
+  </header>
 
   <section class="container-page py-10 md:py-14">
     <div class="max-w-3xl">
@@ -33,5 +45,10 @@ const settings = await getSiteSettings();
     </div>
   </section>
 
-  <Footer slot="footer" />
+  <footer slot="footer" class="relative z-10 border-t border-line bg-canvas/90">
+    <div class="container-page flex flex-col gap-1 py-4 text-xs text-ink-soft sm:flex-row sm:items-center sm:justify-between">
+      <span>{settings.brandName} · Cổng nộp &amp; chấm bài trực tuyến</span>
+      <span>Trang nộp bài độc lập</span>
+    </div>
+  </footer>
 </BaseLayout>
